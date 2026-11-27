@@ -33,14 +33,25 @@ cp .env.example .env
 (`POSTGRES_PASSWORD`) и внешний порт (`POSTGRES_PORT`, если 55432 занят).
 Имена переменных менять нельзя — их читает `compose.yaml`.
 
+Если эти переменные уже заданы в текущей сессии терминала, Compose возьмёт
+их вместо значений из `.env`. Перед запуском уберите их:
+
+```bash
+unset POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD POSTGRES_PORT
+```
+
 ## 4. Как проверить конфигурацию
 
 ```bash
-docker compose --env-file .env config
+docker compose --env-file .env config --quiet
+docker compose --env-file .env config --services
+docker compose --env-file .env config --images
+docker compose --env-file .env config --volumes
 ```
 
-Команда печатает итоговую конфигурацию без ошибок и предупреждений
-о незаданных переменных.
+Ожидаемо: первая команда ничего не выводит (код возврата 0), затем
+`db`, `postgres:16.4`, `postgres_data`. Полный `config` без `--quiet`
+не публикуйте — он печатает пароль.
 
 ## 5. Как запустить базу
 
@@ -57,9 +68,10 @@ docker compose --env-file .env up -d --wait --wait-timeout 120 db
 docker compose --env-file .env ps
 ```
 
-В колонке состояния должно быть `Up ... (healthy)`.
+В колонке состояния должно быть `Up ... (healthy)`. Статус `Up` без
+`(healthy)` означает, что контейнер запущен, но база ещё не готова.
 Если ваша версия Compose не поддерживает ключ `--wait`, запустите сервис
-без него и повторяйте `ps`, пока не появится `(healthy)`:
+без него и повторяйте `ps` каждые несколько секунд, пока не появится `(healthy)`:
 
 ```bash
 docker compose --env-file .env up -d db
@@ -69,16 +81,20 @@ docker compose --env-file .env ps
 ## 6. Как проверить, что база работает
 
 ```bash
-docker compose --env-file .env ps --services
-docker compose --env-file .env images
-docker volume ls
 docker compose --env-file .env ps
 docker compose --env-file .env port db 5432
-docker compose --env-file .env exec db psql -U edu_user -d edu_course -c "SELECT 1;"
+docker compose --env-file .env exec -T db sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "SELECT 1;"'
 ```
 
-Ожидаемо: сервис `db`; образ `postgres 16.4`; том `cv-match_postgres_data`;
-состояние `healthy`; адрес `127.0.0.1:55432`; запрос возвращает `1`.
+Ожидаемо: состояние `(healthy)`; адрес начинается с `127.0.0.1:`;
+последняя команда выводит одну строку `1`. Пароль берётся из переменных
+внутри контейнера и в вывод не попадает.
+
+Если состояние стало `unhealthy`, смотрите журнал:
+
+```bash
+docker compose --env-file .env logs db
+```
 
 ## 7. Как остановить
 
@@ -86,20 +102,23 @@ docker compose --env-file .env exec db psql -U edu_user -d edu_course -c "SELECT
 docker compose --env-file .env down
 ```
 
-Данные сохраняются в томе. `docker compose --env-file .env down -v`
-удаляет и том вместе с данными — только когда нужна пустая база
-(например, после смены пароля в `.env`).
+Контейнер удаляется, том `postgres_data` с данными сохраняется.
+`docker compose --env-file .env down -v` удаляет и том вместе с данными —
+только осознанно, когда нужна пустая база (например, после смены пароля
+в `.env`) и причина ошибки уже найдена в `logs db`.
 
 ## 8. Типовые ошибки
 
 | Симптом | Причина | Что сделать |
 |---|---|---|
+| `required variable POSTGRES_DB is missing a value` | Нет файла `.env` или в нём нет переменной | `cp .env.example .env` |
+| `no such service: DB` | Имя сервиса набрано не в том регистре | Использовать `db` во всех командах |
+| `SELECT 1` не проходит при статусе `Up` | База ещё инициализируется | Дождаться `(healthy)` в `ps`, затем повторить запрос |
 | `port is already allocated` | Порт 55432 занят другим контейнером или PostgreSQL | Остановить другой проект или задать другой `POSTGRES_PORT` в `.env` |
-| `password authentication failed` | Пароль в `.env` изменён после первого запуска | `down -v` и повторный запуск (данные будут удалены) |
-| `variable is not set` | Нет файла `.env` | `cp .env.example .env` |
-| `the input device is not a TTY` (Git Bash) | Терминал без TTY | Добавить `-T` после `exec` |
 | `bind: An attempt was made to access a socket in a way forbidden by its access permissions` (Windows) | Порт попал в диапазон, зарезервированный Windows (служба winnat / Hyper-V) | В PowerShell от администратора: `net stop winnat`, затем `net start winnat`; либо задать другой `POSTGRES_PORT` в `.env` |
-| `.env` виден в `git status` | Нет правила в `.gitignore` | Проверить `.gitignore` и `git check-ignore -v .env` |
+| `password authentication failed` | Пароль в `.env` изменён после первого запуска | Проверить `logs db`; затем `down -v` и повторный запуск (данные будут удалены) |
+| Запуск идёт с чужими значениями | Переменные экспортированы в оболочке | Выполнить `unset` из раздела 3 |
+| `.env` виден в `git status` | Нет правила в `.gitignore` | Проверить `.gitignore` и `git check-ignore -v -- .env` |
 
 ## 9. Ограничения по данным
 
