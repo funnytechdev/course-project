@@ -2,7 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "EDU public API / lessons 02–05 / full contract",
-    "version": "1.0.0"
+    "version": "1.1.0",
+    "description": "Compatible with the course reference (after-lesson-02); version 1.1.0 only ADDS to it: optional error fields `field` and `request_id`, the `X-Request-ID` response header, and new status codes on the same six operations (login 413/415/429, createAnalysis 422, getAnalysis 403). Every non-2xx response, including 404/405/406/415 produced by the framework or the servlet container, has the Error body. All responses carry `Cache-Control: no-store`. Error codes: invalid_input, invalid_id, invalid_login, unauthorized, token_expired, forbidden, not_found, too_many_attempts, unsupported_media_type, unsupported_file, empty_file, invalid_file, payload_too_large, method_not_allowed, not_acceptable, invalid_request, *_failed (500). Limits: login body 8192 bytes; createAnalysis body 524288 bytes, resume_file 131072 bytes, vacancy_text 20000 characters."
   },
   "servers": [
     {
@@ -29,24 +30,80 @@
                   "type": "string"
                 },
                 "description": "Opaque session; HttpOnly; Path=/; SameSite=Lax. No value example."
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/XRequestId"
               }
             }
           },
-          "401": {
-            "$ref": "#/components/responses/Unauthenticated"
-          },
-          "500": {
-            "$ref": "#/components/responses/OperationFailed"
-          },
           "400": {
-            "description": "Invalid input",
+            "description": "Invalid input: malformed JSON, unknown or duplicate fields, e-mail without @, empty password or password over 72 bytes (invalid_input)",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
                 }
               }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/XRequestId"
+              }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "413": {
+            "description": "ADDED. Body over 8192 bytes (payload_too_large)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/XRequestId"
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type is not application/json (unsupported_media_type); returned by the reference too, now declared",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/XRequestId"
+              }
+            }
+          },
+          "429": {
+            "description": "ADDED. Too many failed logins for this account (5 in 15 minutes) or this client (too_many_attempts); the password is not checked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/XRequestId"
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/OperationFailed"
           }
         },
         "security": [],
@@ -91,6 +148,11 @@
                   "$ref": "#/components/schemas/User"
                 }
               }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/XRequestId"
+              }
             }
           },
           "401": {
@@ -114,6 +176,9 @@
                   "type": "string"
                 },
                 "description": "Expire the same host-only cookie at Path=/; session is removed server-side."
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/XRequestId"
               }
             }
           },
@@ -138,43 +203,84 @@
                   "$ref": "#/components/schemas/Analysis"
                 }
               }
+            },
+            "headers": {
+              "Location": {
+                "description": "ADDED. /api/v1/analyses/{analysis_id} of the new record.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "$ref": "#/components/headers/XRequestId"
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed multipart, missing/duplicate/unexpected parts, invalid vacancy_text (invalid_input)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/XRequestId"
+              }
             }
           },
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
           },
-          "500": {
-            "$ref": "#/components/responses/OperationFailed"
-          },
-          "400": {
-            "description": "Invalid input",
+          "413": {
+            "description": "Request body over 524288 bytes (payload_too_large) or resume_file over 131072 bytes (invalid_file)",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
                 }
               }
-            }
-          },
-          "413": {
-            "description": "Request or file too large",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/XRequestId"
               }
             }
           },
           "415": {
-            "description": "Unsupported media type",
+            "description": "Body is not multipart/form-data (unsupported_media_type), or resume_file is not plain UTF-8 text by its content (unsupported_file; message asks to upload a text file)",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
                 }
               }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/XRequestId"
+              }
             }
+          },
+          "422": {
+            "description": "ADDED. resume_file contains no text: empty or only whitespace (empty_file)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/XRequestId"
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/OperationFailed"
           },
           "502": {
             "$ref": "#/components/responses/DependencyFailed"
@@ -191,12 +297,13 @@
                   "resume_file": {
                     "type": "string",
                     "format": "binary",
-                    "description": "One synthetic UTF-8 .txt, nonempty, no NUL, at most 131072 bytes"
+                    "description": "One synthetic resume as plain UTF-8 text, at most 131072 bytes. The type is decided by the CONTENT: file name, extension and the part's Content-Type are ignored. PDF, DOCX/ZIP, DOC, RTF, images, archives, NUL bytes, invalid UTF-8 or binary control characters -> 415 unsupported_file; empty or whitespace-only -> 422 empty_file. A leading UTF-8 BOM is dropped."
                   },
                   "vacancy_text": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 20000
+                    "maxLength": 20000,
+                    "description": "Plain form field (no filename), 1–20000 characters of UTF-8 text, not blank, no NUL."
                   }
                 },
                 "required": [
@@ -207,7 +314,9 @@
             }
           }
         },
-        "description": "Synchronous create. Body <= 524288 bytes. No automatic retries or idempotency guarantee."
+        "description": "Synchronous create, as in the reference: the score is computed and the 201 response carries the result. Body <= 524288 bytes, resume_file <= 131072 bytes; both limits are enforced by the server before the body is read in full. No automatic retries or idempotency guarantee: sending the same input twice creates two analyses. Order of checks: session (401), media type (415), declared size (413), form shape (400), file size (413), file content (415/422), vacancy_text (400).",
+        "x-max-request-bytes": 524288,
+        "x-max-file-bytes": 131072
       },
       "get": {
         "operationId": "listAnalyses",
@@ -219,6 +328,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/AnalysisList"
                 }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/XRequestId"
               }
             }
           },
@@ -243,33 +357,63 @@
                   "$ref": "#/components/schemas/Analysis"
                 }
               }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/XRequestId"
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or out-of-bigint-range ID (invalid_id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/XRequestId"
+              }
             }
           },
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
           },
-          "500": {
-            "$ref": "#/components/responses/OperationFailed"
-          },
-          "400": {
-            "description": "Malformed or out-of-bigint-range ID",
+          "403": {
+            "description": "ADDED (the reference answers 404 here). The analysis exists but belongs to another user (forbidden)",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
                 }
+              }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/XRequestId"
               }
             }
           },
           "404": {
-            "description": "No accessible record; absent and other owner indistinguishable",
+            "description": "No analysis with this id (not_found)",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
                 }
               }
+            },
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/XRequestId"
+              }
             }
+          },
+          "500": {
+            "$ref": "#/components/responses/OperationFailed"
           }
         },
         "parameters": [
@@ -366,6 +510,15 @@
               },
               "message": {
                 "type": "string"
+              },
+              "field": {
+                "type": "string",
+                "nullable": true,
+                "description": "ADDED. Request field the error refers to (email, password, resume_file, vacancy_text, analysis_id), or null."
+              },
+              "request_id": {
+                "type": "string",
+                "description": "ADDED. Same value as the X-Request-ID response header; quote it when reporting a problem."
               }
             },
             "required": [
@@ -396,12 +549,17 @@
     },
     "responses": {
       "Unauthenticated": {
-        "description": "No valid session or invalid login",
+        "description": "401. code=unauthorized: no or unknown session; code=token_expired (ADDED): the session expired, the cookie is cleared; code=invalid_login (login only): unknown e-mail and wrong password give the identical body.",
         "content": {
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/Error"
             }
+          }
+        },
+        "headers": {
+          "X-Request-ID": {
+            "$ref": "#/components/headers/XRequestId"
           }
         }
       },
@@ -413,6 +571,11 @@
               "$ref": "#/components/schemas/Error"
             }
           }
+        },
+        "headers": {
+          "X-Request-ID": {
+            "$ref": "#/components/headers/XRequestId"
+          }
         }
       },
       "DependencyFailed": {
@@ -423,6 +586,11 @@
               "$ref": "#/components/schemas/Error"
             }
           }
+        },
+        "headers": {
+          "X-Request-ID": {
+            "$ref": "#/components/headers/XRequestId"
+          }
         }
       }
     },
@@ -431,6 +599,21 @@
         "type": "apiKey",
         "in": "cookie",
         "name": "edu_session"
+      }
+    },
+    "headers": {
+      "XRequestId": {
+        "description": "ADDED. Request id (echoed if the client sent a safe X-Request-ID, else generated).",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "RetryAfter": {
+        "description": "ADDED. Seconds to wait before the next login attempt.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        }
       }
     }
   },
