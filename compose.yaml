@@ -1,3 +1,6 @@
+# Lesson 02: PostgreSQL + Java backend. Both services run hardened: read-only root
+# filesystem, all capabilities dropped (db gets back only what its entrypoint needs),
+# no privilege escalation, writable /tmp only as tmpfs. Ports bind to 127.0.0.1 only.
 services:
   db:
     image: postgres:16.4
@@ -6,14 +9,52 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
     ports:
-      - "127.0.0.1:${POSTGRES_PORT}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:?POSTGRES_PORT is required}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      # First start on an empty volume only; the backend re-applies the same
+      # idempotent script on every start, so existing volumes get it too.
+      - ./backend/src/main/resources/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, FOWNER, DAC_OVERRIDE, SETUID, SETGID]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:size=32m,exec,nosuid,nodev
+      - /run/postgresql:size=16m,exec,nosuid,nodev
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
-      timeout: 3s
-      retries: 10
+      timeout: 5s
       start_period: 10s
+      retries: 20
+
+  backend:
+    build: ./backend
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      SCORE_SOURCE: ${SCORE_SOURCE:-random-v1}
+      # Session lifetime (ISO-8601 duration). Shorten only to try token_expired by hand.
+      SESSION_TTL: ${SESSION_TTL:-PT1H}
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:size=64m,nosuid,nodev,noexec
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/probe"]
+      interval: 10s
+      timeout: 5s
+      start_period: 40s
+      start_interval: 2s
+      retries: 6
+
 volumes:
   postgres_data:
