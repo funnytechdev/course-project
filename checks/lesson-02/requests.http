@@ -1,0 +1,228 @@
+# Lesson 02 — IntelliJ HTTP Client collection.
+#
+# Environment "local": checks/lesson-02/http-client.env.json (address, e-mails) and
+# checks/lesson-02/http-client.private.env.json (passwords; not in Git — copy
+# http-client.private.env.json.example and put the values you gave to `seed`).
+# Run the requests from top to bottom: the client keeps the edu_session cookie
+# between requests; logging in as B replaces A's cookie.
+# The expired-token case (token_expired) needs a session older than its TTL; see
+# the last request and checks/lesson-02/smoke.sh.
+
+### Health
+GET {{baseUrl}}/health
+
+> {% client.test("200 ok", () => client.assert(response.status === 200)); %}
+
+### 1. Wrong password -> 401 invalid_login
+# @no-cookie-jar
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{"email": "{{emailA}}", "password": "wrong-{{passwordA}}"}
+
+> {%
+client.test("401 invalid_login", () => {
+    client.assert(response.status === 401);
+    client.assert(response.body.error.code === "invalid_login");
+});
+%}
+
+### 1. Unknown user -> the same 401 invalid_login body (only request_id differs)
+# @no-cookie-jar
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{"email": "nobody@example.invalid", "password": "wrong-{{passwordA}}"}
+
+> {% client.test("401 invalid_login", () => client.assert(response.body.error.code === "invalid_login")); %}
+
+### Broken JSON -> 400 invalid_input
+# @no-cookie-jar
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{"email":
+
+> {% client.test("400 invalid_input", () => client.assert(response.status === 400)); %}
+
+### Login learner-a -> 200 User + Set-Cookie edu_session
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{"email": "{{emailA}}", "password": "{{passwordA}}"}
+
+> {% client.test("200", () => client.assert(response.status === 200 && response.headers.valueOf("Set-Cookie") !== null)); %}
+
+### Me (learner-a) -> 200
+GET {{baseUrl}}/api/v1/me
+
+> {% client.test("200", () => client.assert(response.status === 200)); %}
+
+### 2. No token -> 401 unauthorized
+# @no-cookie-jar
+GET {{baseUrl}}/api/v1/me
+
+> {% client.test("401 unauthorized", () => client.assert(response.body.error.code === "unauthorized")); %}
+
+### Create analysis (learner-a) -> 201 with result
+POST {{baseUrl}}/api/v1/analyses
+Content-Type: multipart/form-data; boundary=CvMatchBoundary
+
+--CvMatchBoundary
+Content-Disposition: form-data; name="resume_file"; filename="resume.txt"
+Content-Type: text/plain
+
+< ../../testdata/resume.txt
+--CvMatchBoundary
+Content-Disposition: form-data; name="vacancy_text"
+
+СИНТЕТИЧЕСКАЯ ВАКАНСИЯ. Junior: Java, PostgreSQL, Docker.
+--CvMatchBoundary--
+
+> {%
+client.test("201", () => client.assert(response.status === 201));
+client.global.set("analysisIdA", response.body.analysis_id);
+%}
+
+### 8. The same analysis again -> 201, a NEW record (compatibility mode, no idempotency)
+POST {{baseUrl}}/api/v1/analyses
+Content-Type: multipart/form-data; boundary=CvMatchBoundary
+
+--CvMatchBoundary
+Content-Disposition: form-data; name="resume_file"; filename="resume.txt"
+Content-Type: text/plain
+
+< ../../testdata/resume.txt
+--CvMatchBoundary
+Content-Disposition: form-data; name="vacancy_text"
+
+СИНТЕТИЧЕСКАЯ ВАКАНСИЯ. Junior: Java, PostgreSQL, Docker.
+--CvMatchBoundary--
+
+> {% client.test("201 new id", () => client.assert(response.status === 201 && response.body.analysis_id !== client.global.get("analysisIdA"))); %}
+
+### List (learner-a) -> 200 {"items": [...]}
+GET {{baseUrl}}/api/v1/analyses
+
+> {% client.test("200", () => client.assert(response.status === 200 && Array.isArray(response.body.items))); %}
+
+### Get own analysis -> 200
+GET {{baseUrl}}/api/v1/analyses/{{analysisIdA}}
+
+> {% client.test("200", () => client.assert(response.status === 200)); %}
+
+### Invalid id -> 400 invalid_id
+GET {{baseUrl}}/api/v1/analyses/abc
+
+> {% client.test("400 invalid_id", () => client.assert(response.body.error.code === "invalid_id")); %}
+
+### Missing analysis -> 404 not_found
+GET {{baseUrl}}/api/v1/analyses/999999999999
+
+> {% client.test("404 not_found", () => client.assert(response.body.error.code === "not_found")); %}
+
+### 5. File over 128 KiB -> 413 invalid_file
+< {% request.variables.set("bigText", "a".repeat(200 * 1024)); %}
+POST {{baseUrl}}/api/v1/analyses
+Content-Type: multipart/form-data; boundary=CvMatchBoundary
+
+--CvMatchBoundary
+Content-Disposition: form-data; name="resume_file"; filename="resume.txt"
+Content-Type: text/plain
+
+{{bigText}}
+--CvMatchBoundary
+Content-Disposition: form-data; name="vacancy_text"
+
+Junior
+--CvMatchBoundary--
+
+> {% client.test("413 invalid_file", () => client.assert(response.status === 413)); %}
+
+### 6. PDF content named .txt -> 415 unsupported_file ("Загрузите резюме текстовым файлом...")
+POST {{baseUrl}}/api/v1/analyses
+Content-Type: multipart/form-data; boundary=CvMatchBoundary
+
+--CvMatchBoundary
+Content-Disposition: form-data; name="resume_file"; filename="resume.txt"
+Content-Type: text/plain
+
+%PDF-1.7
+1 0 obj << /Type /Catalog >> endobj
+--CvMatchBoundary
+Content-Disposition: form-data; name="vacancy_text"
+
+Junior
+--CvMatchBoundary--
+
+> {% client.test("415 unsupported_file", () => client.assert(response.body.error.code === "unsupported_file")); %}
+
+### 7. File without text -> 422 empty_file
+POST {{baseUrl}}/api/v1/analyses
+Content-Type: multipart/form-data; boundary=CvMatchBoundary
+
+--CvMatchBoundary
+Content-Disposition: form-data; name="resume_file"; filename="resume.txt"
+Content-Type: text/plain
+
+
+--CvMatchBoundary
+Content-Disposition: form-data; name="vacancy_text"
+
+Junior
+--CvMatchBoundary--
+
+> {% client.test("422 empty_file", () => client.assert(response.body.error.code === "empty_file")); %}
+
+### Spring's own 405 -> the same error body
+DELETE {{baseUrl}}/api/v1/me
+
+> {% client.test("405", () => client.assert(response.body.error.code === "method_not_allowed")); %}
+
+### Login learner-b (replaces A's cookie in the client)
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{"email": "{{emailB}}", "password": "{{passwordB}}"}
+
+> {% client.test("200", () => client.assert(response.status === 200)); %}
+
+### 4. learner-b reads learner-a's analysis -> 403 forbidden
+GET {{baseUrl}}/api/v1/analyses/{{analysisIdA}}
+
+> {% client.test("403 forbidden", () => client.assert(response.body.error.code === "forbidden")); %}
+
+### Logout learner-b -> 204, cookie expired
+POST {{baseUrl}}/api/v1/auth/logout
+
+> {% client.test("204", () => client.assert(response.status === 204)); %}
+
+### After logout -> 401 unauthorized
+GET {{baseUrl}}/api/v1/me
+
+> {% client.test("401", () => client.assert(response.status === 401)); %}
+
+### 3a. Login learner-a for the expiry check
+# First restart the backend with a short session lifetime (sessions live in PostgreSQL,
+# so the restart does not log anybody out):
+#   SESSION_TTL=PT30S docker compose --env-file .env up -d --wait backend
+# The cookie's Max-Age equals the TTL, so a client that honours it would simply stop
+# sending the cookie; 3b therefore sends the saved value explicitly.
+# @no-cookie-jar
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{"email": "{{emailA}}", "password": "{{passwordA}}"}
+
+> {%
+client.test("200", () => client.assert(response.status === 200));
+client.global.set("expiringToken", response.headers.valueOf("Set-Cookie").split(";")[0].split("=")[1]);
+%}
+
+### 3b. Expired token -> 401 token_expired (run more than 30 s after 3a)
+# smoke.sh checks this case without a restart, by shortening one session in the database.
+# @no-cookie-jar
+GET {{baseUrl}}/api/v1/me
+Cookie: edu_session={{expiringToken}}
+
+> {% client.test("401 token_expired", () => client.assert(response.body.error.code === "token_expired")); %}
