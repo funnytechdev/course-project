@@ -8,7 +8,11 @@
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "test:api": "tsx tests/mockApi.test.ts",
-    "test:store": "tsx tests/candidateStore.test.ts"
+    "test:store": "tsx tests/candidateStore.test.ts",
+    "test:layer": "tsx tests/failureLayer.test.ts",
+    "test:http": "tsx tests/httpApi.test.ts",
+    "test:form": "tsx tests/formRules.test.ts",
+    "test": "npm run -s test:api && npm run -s test:store && npm run -s test:layer && npm run -s test:http && npm run -s test:form"
   },
   "dependencies": {
     "@vkontakte/vkui": "6.7.3",
