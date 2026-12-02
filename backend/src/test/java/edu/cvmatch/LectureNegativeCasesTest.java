@@ -71,6 +71,24 @@ class LectureNegativeCasesTest extends ApiTestSupport {
         mvc.perform(get("/api/v1/analyses").cookie(session)).andExpect(error(401, "token_expired"));
     }
 
+    @Test
+    @DisplayName("3. the cookie outlives the session by the retention period, so a browser still gets token_expired")
+    void cookieOutlivesSessionSoBrowserSeesTokenExpired() throws Exception {
+        var login = loginRequest(LEARNER_A, PASSWORD).andExpect(status().isOk()).andReturn();
+        String setCookie = login.getResponse().getHeader("Set-Cookie");
+        // Max-Age = SESSION_TTL (PT1H) + expired-retention (P1D).
+        assertThat(setCookie).contains("Max-Age=" + (3600 + 86400)).contains("HttpOnly");
+        long maxAge = Long.parseLong(setCookie.replaceAll(".*Max-Age=([0-9]+).*", "$1"));
+        Cookie session = login.getResponse().getCookie("edu_session");
+
+        // Just after the session ends the browser still holds the cookie (its Max-Age is far
+        // from over) and sends it: the server, not the cookie, decides that it has expired.
+        Duration elapsed = Duration.ofHours(1).plusSeconds(1);
+        clock.advance(elapsed);
+        assertThat(elapsed.toSeconds()).isLessThan(maxAge);
+        mvc.perform(get("/api/v1/me").cookie(session)).andExpect(error(401, "token_expired"));
+    }
+
     // 4 ------------------------------------------------------------------
     @Test
     @DisplayName("4. someone else's analysis: 403 forbidden (the reference answers 404)")

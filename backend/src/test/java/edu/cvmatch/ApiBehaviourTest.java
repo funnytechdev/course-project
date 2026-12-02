@@ -40,7 +40,7 @@ class ApiBehaviourTest extends ApiTestSupport {
                     .andExpect(jsonPath("$.email").value(LEARNER_A))
                     .andReturn();
             String setCookie = loginResult.getResponse().getHeader("Set-Cookie");
-            assertThat(setCookie).startsWith("edu_session=").contains("Path=/", "HttpOnly", "SameSite=Lax", "Max-Age=3600");
+            assertThat(setCookie).startsWith("edu_session=").contains("Path=/", "HttpOnly", "SameSite=Lax", "Max-Age=90000");
             Cookie session = loginResult.getResponse().getCookie("edu_session");
 
             mvc.perform(get("/api/v1/me").cookie(session))

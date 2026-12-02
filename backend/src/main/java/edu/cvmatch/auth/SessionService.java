@@ -49,10 +49,16 @@ public class SessionService {
         }
     }
 
-    public record NewSession(String token, Duration ttl) {
+    /**
+     * {@code cookieMaxAge} = session lifetime + retention of expired rows. The browser keeps
+     * sending the cookie after the session expires, so the server can answer 401 token_expired
+     * instead of unauthorized; whether the session is still valid is decided only by the server
+     * ({@code expires_at}), never by the cookie lifetime.
+     */
+    public record NewSession(String token, Duration ttl, Duration cookieMaxAge) {
         @Override
         public String toString() {
-            return "NewSession[token=<hidden>, ttl=" + ttl + "]";
+            return "NewSession[token=<hidden>, ttl=" + ttl + ", cookieMaxAge=" + cookieMaxAge + "]";
         }
     }
 
@@ -64,7 +70,7 @@ public class SessionService {
         random.nextBytes(raw);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
         sessions.insert(new StoredSession(hash(token), userId, now, now.plus(ttl)));
-        return new NewSession(token, ttl);
+        return new NewSession(token, ttl, ttl.plus(expiredRetention));
     }
 
     public Lookup lookup(String token) {

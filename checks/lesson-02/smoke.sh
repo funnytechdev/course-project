@@ -103,6 +103,11 @@ expect "вход не JSON (415 от Spring)" 415 unsupported_media_type
 
 login jar_a "$LEARNER_A" "$PASS_A"
 expect "вход learner-a" 200
+# Cookie lives SESSION_TTL + one day of expired-session retention, so a browser still sends
+# an expired cookie and gets 401 token_expired; validity itself is checked only by the server.
+MAX_AGE="$(header Set-Cookie | grep -o 'Max-Age=[0-9]*' | cut -d= -f2)"
+if [ -n "$MAX_AGE" ] && [ "$MAX_AGE" -gt 86400 ]; then ok "cookie живёт дольше сеанса" "Max-Age=$MAX_AGE с (срок сеанса + сутки)"
+else bad "cookie живёт дольше сеанса" "Max-Age=${MAX_AGE:-нет}"; fi
 login jar_b "$LEARNER_B" "$PASS_B"
 expect "вход learner-b" 200
 if [ "$STATUS" != 200 ]; then echo "smoke: без входа дальнейшие проверки бессмысленны" >&2; exit 1; fi

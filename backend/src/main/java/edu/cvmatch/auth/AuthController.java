@@ -57,7 +57,7 @@ public class AuthController {
         Credentials credentials = parseCredentials(readLimited(request));
         LoginService.LoginResult result = login.login(credentials.email(), credentials.password(),
                 cookies.read(request), request.getRemoteAddr());
-        cookies.set(response, result.session().token(), result.session().ttl());
+        cookies.set(response, result.session().token(), result.session().cookieMaxAge());
         return UserResponse.of(result.user());
     }
 

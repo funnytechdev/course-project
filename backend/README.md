@@ -56,7 +56,9 @@ probe/                     /usr/local/bin/probe — проверка /health д�
   cookie отзывается.
 - **Сеансы.** В cookie — 32 случайных байта (base64url), в таблице `sessions` — только их
   SHA-256 и срок. Сеансы переживают перезапуск бэкенда. Истёкшие строки хранятся ещё сутки,
-  чтобы отличать `token_expired` от `unauthorized`.
+  чтобы отличать `token_expired` от `unauthorized`; поэтому cookie получает
+  `Max-Age` = срок сеанса плюс эти сутки (`PT1H` → `90000`): браузер присылает истёкшую cookie и видит `token_expired`.
+  Действителен ли сеанс, решает только сервер по `expires_at`.
 - **Доступ.** `AuthInterceptor` зарегистрирован на `/api/v1/**`, кроме входа. Он срабатывает
   раньше, чем читается тело запроса: multipart разбирается лениво, уже в контроллере.
 - **Файл.** Пределы — в `application.properties` (`cvmatch.upload.*` → `spring.servlet.multipart.*`).

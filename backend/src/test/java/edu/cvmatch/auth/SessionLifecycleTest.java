@@ -30,6 +30,8 @@ class SessionLifecycleTest {
     void createLookupRevoke() {
         SessionService.NewSession created = sessions.create(1);
         assertThat(created.token()).matches("[A-Za-z0-9_-]{43}");
+        assertThat(created.cookieMaxAge()).as("cookie outlives the session by the retention period")
+                .isEqualTo(created.ttl().plus(Duration.ofDays(1)));
         assertThat(sessions.lookup(created.token())).isInstanceOfSatisfying(SessionService.Lookup.Valid.class,
                 valid -> assertThat(valid.userId()).isEqualTo(1));
 
