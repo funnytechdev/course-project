@@ -27,7 +27,9 @@ export const HistoryPanel = observer(function HistoryPanel({ id, store }: Histor
 
   return (
     <Panel id={id}>
-      <PanelHeader>История анализов</PanelHeader>
+      <PanelHeader>
+        <span className="cv-panel-title">История анализов</span>
+      </PanelHeader>
       <Group>
         <div className="cv-toolbar">
           <Text className="cv-hint">Вы вошли как {store.user?.email}</Text>

@@ -55,7 +55,9 @@ export const LoginPanel = observer(function LoginPanel({ id, store, hint }: Logi
 
   return (
     <Panel id={id}>
-      <PanelHeader>Вход</PanelHeader>
+      <PanelHeader>
+        <span className="cv-panel-title">Вход</span>
+      </PanelHeader>
       <Group>
         <form onSubmit={submit} noValidate>
           <Notice message={store.authNotice} />

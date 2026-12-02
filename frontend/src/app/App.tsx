@@ -25,7 +25,9 @@ export const App = observer(function App({ store, loginHint }: AppProps) {
       <SplitCol autoSpaced maxWidth={720} width="100%">
         <View activePanel={store.screen}>
           <Panel id="starting">
-            <PanelHeader>CV Match</PanelHeader>
+            <PanelHeader>
+              <span className="cv-panel-title">CV Match</span>
+            </PanelHeader>
             <Group>
               {store.startState !== 'error' && <Pending text="Проверяем, выполнен ли вход…" />}
               <ErrorMessage message={store.startError} onRetry={() => void store.start()} />
