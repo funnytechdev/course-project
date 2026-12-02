@@ -1,0 +1,66 @@
+.cv-message {
+  padding: 4px 16px 8px;
+  display: grid;
+  gap: 8px;
+}
+
+.cv-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cv-pending {
+  padding: 8px 16px;
+  display: grid;
+  gap: 8px;
+}
+
+.cv-pending__line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cv-hint {
+  color: var(--vkui--color_text_secondary);
+  margin-top: 8px;
+}
+
+.cv-hint--padded {
+  padding: 0 16px 12px;
+}
+
+.cv-toolbar {
+  padding: 8px 16px;
+  display: grid;
+  gap: 8px;
+}
+
+.cv-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.cv-file__name {
+  word-break: break-all;
+}
+
+.cv-result {
+  padding: 8px 16px 16px;
+  display: grid;
+  gap: 8px;
+}
+
+.cv-vacancy {
+  padding: 0 16px 16px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cv-score-badge {
+  white-space: nowrap;
+}
