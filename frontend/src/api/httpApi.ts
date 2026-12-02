@@ -1,0 +1,138 @@
+import type {
+  Analysis,
+  AnalysisList,
+  CandidateApi,
+  CreateAnalysisInput,
+  CreateAnalysisProgress,
+  LoginInput,
+  User,
+} from '../types/candidate';
+import { ApiError, networkError, parseRetryAfter } from './apiError';
+
+// Настоящий сервер (contracts/public.openapi.json). Пропуск — HttpOnly-cookie edu_session,
+// которую выставляет и сбрасывает сам сервер: JavaScript её не видит и не хранит,
+// поэтому каждый запрос идёт с credentials. Здесь только транспорт и разбор ответа
+// в ApiError; что делать с отказом, решает слой отказов в store.
+
+export interface HttpApiOptions {
+  // '' — тот же адрес, что у страницы (Vite proxy). Иной адрес требует CORS на сервере.
+  baseUrl?: string;
+  fetch?: typeof fetch;
+  createXhr?: () => XMLHttpRequest;
+}
+
+interface ErrorBody {
+  error?: { code?: unknown; message?: unknown; field?: unknown; request_id?: unknown };
+}
+
+function errorFrom(status: number, body: unknown, headers: { get(name: string): string | null }): ApiError {
+  const detail = (body as ErrorBody | null)?.error;
+  const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : null);
+  return new ApiError({
+    status,
+    code: text(detail?.code) ?? `http_${status}`,
+    message: text(detail?.message) ?? `HTTP ${status}`,
+    field: text(detail?.field),
+    requestId: text(detail?.request_id) ?? headers.get('X-Request-ID'),
+    retryAfterSeconds: parseRetryAfter(headers.get('Retry-After')),
+  });
+}
+
+function parseJson(text: string): unknown {
+  if (text === '') return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+// 2xx без ожидаемого JSON — тоже сбой сервера, а не «успех с пустыми данными».
+function successBody<T>(status: number, body: unknown, headers: { get(name: string): string | null }): T {
+  if (body === null || typeof body !== 'object') {
+    throw new ApiError({ status: 502, code: 'bad_response', message: `Unexpected ${status} body`, requestId: headers.get('X-Request-ID') });
+  }
+  return body as T;
+}
+
+export function createHttpApi(options: HttpApiOptions = {}): CandidateApi {
+  const baseUrl = (options.baseUrl ?? '').replace(/\/+$/, '');
+  const doFetch = options.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init));
+  const createXhr = options.createXhr ?? (typeof XMLHttpRequest === 'undefined' ? null : () => new XMLHttpRequest());
+  // Тот же адрес — cookie уходит сама; другой адрес — только с явным include.
+  const credentials: RequestCredentials = baseUrl === '' ? 'same-origin' : 'include';
+
+  async function request<T>(method: string, path: string, body?: BodyInit, contentType?: string): Promise<T> {
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (contentType !== undefined) headers['Content-Type'] = contentType;
+    let response: Response;
+    try {
+      response = await doFetch(`${baseUrl}${path}`, { method, headers, body, credentials, cache: 'no-store' });
+    } catch (error) {
+      throw networkError(error);
+    }
+    let text: string;
+    try {
+      text = await response.text();
+    } catch (error) {
+      throw networkError(error);
+    }
+    const parsed = parseJson(text);
+    if (!response.ok) throw errorFrom(response.status, parsed, response.headers);
+    if (response.status === 204) return undefined as T;
+    return successBody<T>(response.status, parsed, response.headers);
+  }
+
+  // Отправка анализа через XMLHttpRequest: fetch не сообщает, сколько файла уже ушло,
+  // а экрану нужно отличать «отправляем файл» от «файл получен, ждём анализ».
+  function upload(form: FormData, progress?: CreateAnalysisProgress): Promise<Analysis> {
+    if (createXhr === null) {
+      return request<Analysis>('POST', '/api/v1/analyses', form).then((analysis) => {
+        progress?.onUploaded?.();
+        return analysis;
+      });
+    }
+    return new Promise<Analysis>((resolve, reject) => {
+      const xhr = createXhr();
+      xhr.open('POST', `${baseUrl}/api/v1/analyses`);
+      xhr.withCredentials = credentials === 'include';
+      xhr.setRequestHeader('Accept', 'application/json');
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable && event.total > 0) progress?.onUploadProgress?.(event.loaded / event.total);
+      };
+      xhr.upload.onload = () => progress?.onUploaded?.();
+      xhr.onerror = () => reject(networkError(new Error('upload failed')));
+      xhr.ontimeout = () => reject(networkError(new Error('upload timed out')));
+      xhr.onabort = () => reject(networkError(new Error('upload aborted')));
+      xhr.onload = () => {
+        const headers = { get: (name: string) => xhr.getResponseHeader(name) };
+        const parsed = parseJson(xhr.responseText);
+        if (xhr.status < 200 || xhr.status >= 300) {
+          reject(errorFrom(xhr.status, parsed, headers));
+          return;
+        }
+        try {
+          resolve(successBody<Analysis>(xhr.status, parsed, headers));
+        } catch (error) {
+          reject(error);
+        }
+      };
+      xhr.send(form);
+    });
+  }
+
+  return {
+    login: (input: LoginInput) =>
+      request<User>('POST', '/api/v1/auth/login', JSON.stringify({ email: input.email, password: input.password }), 'application/json'),
+    me: () => request<User>('GET', '/api/v1/me'),
+    logout: () => request<void>('POST', '/api/v1/auth/logout'),
+    createAnalysis: (input: CreateAnalysisInput, progress?: CreateAnalysisProgress) => {
+      const form = new FormData();
+      form.append('resume_file', input.resumeFile, input.resumeFile.name);
+      form.append('vacancy_text', input.vacancyText);
+      return upload(form, progress);
+    },
+    listAnalyses: () => request<AnalysisList>('GET', '/api/v1/analyses'),
+    getAnalysis: (analysisId: string) => request<Analysis>('GET', `/api/v1/analyses/${encodeURIComponent(analysisId)}`),
+  };
+}
