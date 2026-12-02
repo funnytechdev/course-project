@@ -43,7 +43,7 @@ export const HistoryPanel = observer(function HistoryPanel({ id, store }: Histor
               mode="tertiary"
               data-testid="logout"
               disabled={loggingOut}
-              before={loggingOut ? <Spinner size="small" noColor /> : undefined}
+              before={loggingOut ? <Spinner size="small" noColor aria-hidden /> : undefined}
               onClick={() => void store.logout()}
             >
               {loggingOut ? 'Выходим…' : 'Выйти'}

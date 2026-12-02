@@ -1,7 +1,7 @@
 import { makeAutoObservable, runInAction } from 'mobx';
 import { DEFAULT_LIMITS, type UploadLimits } from '../config';
 import type { Analysis, CandidateApi, CreateAnalysisInput, User } from '../types/candidate';
-import { describeFailure, type Failure, type FailureKind, type Operation } from './failures';
+import { describeFailure, SESSION_EXPIRED_MESSAGE, type Failure, type FailureKind, type Operation } from './failures';
 import { checkResumeFile, checkResumeMeta, countChars, isBlank, vacancyError } from './formRules';
 
 export type Screen = 'starting' | 'login' | 'list' | 'create' | 'detail';
@@ -219,8 +219,12 @@ export class CandidateStore {
         if (failure.kind === 'session-expired' || failure.kind === 'unauthenticated') {
           this.startState = 'success';
           this.screen = 'login';
-          // Первое открытие без сеанса — без сообщения; истёкший сеанс — с пояснением.
-          this.authNotice = failure.kind === 'session-expired' ? failure.message : null;
+          // Первое открытие без сеанса — без сообщения. Если сервер сказал «истёк» или
+          // в этой вкладке была работа без выхода по кнопке (запомнено место), значит,
+          // сеанс закончился сам: браузер выбрасывает cookie по Max-Age = сроку сеанса,
+          // и сервер видит уже «нет пропуска», а не «истёк».
+          const hadSession = failure.kind === 'session-expired' || this.hasStoredPlace();
+          this.authNotice = hadSession ? SESSION_EXPIRED_MESSAGE : null;
         } else {
           this.startState = 'error';
           this.startError = failure.message;
@@ -476,10 +480,20 @@ export class CandidateStore {
   private fail(error: unknown, operation: Operation): Failure | null {
     const failure = describeFailure(error, operation, this.limits);
     if (failure.kind === 'session-expired' || failure.kind === 'unauthenticated') {
-      this.endSession(failure);
+      // 401 «нет пропуска» посреди работы — тоже истёкший сеанс: браузер сам выбросил
+      // cookie, когда кончился её Max-Age (он равен сроку сеанса на сервере).
+      this.endSession(this.user !== null ? { ...failure, message: SESSION_EXPIRED_MESSAGE } : failure);
       return null;
     }
     return failure;
+  }
+
+  private hasStoredPlace(): boolean {
+    try {
+      return this.storage.getItem(PLACE_KEY) !== null;
+    } catch {
+      return false;
+    }
   }
 
   private go(place: Place): void {

@@ -136,7 +136,7 @@ export const CreateAnalysisPanel = observer(function CreateAnalysisPanel({ id, s
               stretched
               data-testid="create"
               disabled={!store.canSubmit}
-              before={loading ? <Spinner size="small" noColor /> : undefined}
+              before={loading ? <Spinner size="small" noColor aria-hidden /> : undefined}
             >
               {loading ? (store.createPhase === 'analyzing' ? 'Анализируем…' : 'Отправляем…') : 'Сравнить'}
             </Button>

@@ -22,6 +22,11 @@
   gap: 8px;
 }
 
+.cv-pending__line .vkuiSpinner {
+  flex: none;
+  width: auto;
+}
+
 .cv-hint {
   color: var(--vkui--color_text_secondary);
   margin-top: 8px;

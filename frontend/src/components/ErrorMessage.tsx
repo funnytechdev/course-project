@@ -45,7 +45,7 @@ export function Pending({ text, children }: { text: string; children?: ReactNode
   return (
     <div role="status" aria-live="polite" className="cv-pending">
       <div className="cv-pending__line">
-        <Spinner size="small" />
+        <Spinner size="small" aria-hidden />
         <Text>{text}</Text>
       </div>
       {children}

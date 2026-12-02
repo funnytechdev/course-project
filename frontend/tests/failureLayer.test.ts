@@ -92,7 +92,8 @@ async function loggedIn(api: CandidateApi, storage: StorageLike = memoryStorage(
   const store = await loggedIn(api);
   await store.selectAnalysis('5');
   equal(store.screen, 'login', '401 без пропуска ведёт на вход');
-  assert(store.authNotice !== null && store.authNotice.includes('войдите'), 'на входе есть пояснение');
+  // Браузер выбрасывает cookie по Max-Age, поэтому истёкший сеанс часто приходит как «нет пропуска».
+  equal(store.authNotice, SESSION_EXPIRED_MESSAGE, 'посреди работы «нет пропуска» объясняется как истёкшая сессия');
   await store.login(EMAIL, PASSWORD);
   await settle();
   equal(store.screen, 'detail', 'после входа — снова результат');
@@ -238,6 +239,12 @@ async function loggedIn(api: CandidateApi, storage: StorageLike = memoryStorage(
   await fresh.start();
   equal(fresh.screen, 'login', 'без пропуска — вход');
   equal(fresh.authNotice, null, 'первое открытие — без сообщений');
+
+  const leftStorage = memoryStorage();
+  leftStorage.setItem(PLACE_KEY, JSON.stringify({ owner: '1', value: { screen: 'create' } }));
+  const returning = new CandidateStore({ ...baseApi, me: async () => Promise.reject(fail(401, 'unauthorized')) }, { storage: leftStorage });
+  await returning.start();
+  equal(returning.authNotice, SESSION_EXPIRED_MESSAGE, 'перезагрузка после истечения (cookie уже нет) — тоже пояснение');
 
   const offline = new CandidateStore({ ...baseApi, me: async () => Promise.reject(networkError()) }, { storage: memoryStorage() });
   await offline.start();

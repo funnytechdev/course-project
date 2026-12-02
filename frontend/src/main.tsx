@@ -38,7 +38,9 @@ function bootstrap() {
 }
 
 createRoot(document.getElementById('root')!).render(
-  <ConfigProvider>
+  // Без анимации переходов между экранами: в фоновой вкладке она может не завершиться,
+  // и на экране остались бы оба состояния сразу; к тому же меньше движения.
+  <ConfigProvider transitionMotionEnabled={false}>
     <AdaptivityProvider>
       <AppRoot>{bootstrap()}</AppRoot>
     </AdaptivityProvider>

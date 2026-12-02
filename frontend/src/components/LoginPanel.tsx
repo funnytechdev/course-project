@@ -113,7 +113,7 @@ export const LoginPanel = observer(function LoginPanel({ id, store, hint }: Logi
               stretched
               data-testid="login"
               disabled={!canSubmit}
-              before={loading ? <Spinner size="small" noColor /> : undefined}
+              before={loading ? <Spinner size="small" noColor aria-hidden /> : undefined}
             >
               {loading ? 'Входим…' : 'Войти'}
             </Button>

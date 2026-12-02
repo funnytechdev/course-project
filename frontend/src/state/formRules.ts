@@ -55,7 +55,7 @@ export function inspectResumeBytes(bytes: Uint8Array): ResumeContentVerdict {
 }
 
 export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} байт`;
+  if (bytes < 1024) return `${bytes} Б`;
   // Округляем вверх: файл на байт больше предела не должен выглядеть «равным» пределу.
   return `${Math.ceil(bytes / 1024)} КБ`;
 }
