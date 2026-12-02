@@ -1,4 +1,4 @@
-# Lesson 02: PostgreSQL + Java backend. Both services run hardened: read-only root
+# Lesson 03: PostgreSQL + Java backend + React/VKUI frontend. All services run hardened: read-only root
 # filesystem, all capabilities dropped (db gets back only what its entrypoint needs),
 # no privilege escalation, writable /tmp only as tmpfs. Ports bind to 127.0.0.1 only.
 services:
@@ -38,6 +38,8 @@ services:
       SCORE_SOURCE: ${SCORE_SOURCE:-random-v1}
       # Session lifetime (ISO-8601 duration). Shorten only to try token_expired by hand.
       SESSION_TTL: ${SESSION_TTL:-PT1H}
+      # Upload limit: the same .env value goes to the frontend below (one source).
+      RESUME_MAX_BYTES: ${RESUME_MAX_BYTES:?RESUME_MAX_BYTES is required}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
@@ -56,10 +58,38 @@ services:
       start_interval: 2s
       retries: 6
 
+  # Vite dev server. Mode http (default) proxies /api and /health to the backend on the
+  # same address, so the HttpOnly session cookie works without CORS. No depends_on:
+  # in mock mode and for `run --rm --no-deps` checks the frontend needs nothing else.
   frontend:
     build: ./frontend
+    environment:
+      VITE_API_MODE: ${VITE_API_MODE:-http}
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
+      VITE_RESUME_MAX_BYTES: ${RESUME_MAX_BYTES:?RESUME_MAX_BYTES is required}
+      VITE_RESUME_FORMATS: ${RESUME_FORMATS:?RESUME_FORMATS is required}
+      VITE_MOCK_ANALYSIS_MS: ${VITE_MOCK_ANALYSIS_MS:-1500}
+      API_PROXY_TARGET: ${API_PROXY_TARGET:-http://backend:8080}
+      NPM_CONFIG_UPDATE_NOTIFIER: "false"
     ports:
       - "127.0.0.1:5173:5173"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Writable only what Vite and npm write: dep cache, bundled config, build output, logs.
+    tmpfs:
+      - /tmp:size=64m,nosuid,nodev
+      - /app/node_modules/.vite:size=128m,uid=1000,gid=1000,nosuid,nodev
+      - /app/node_modules/.vite-temp:size=16m,uid=1000,gid=1000,nosuid,nodev
+      - /app/dist:size=64m,uid=1000,gid=1000,nosuid,nodev
+      - /home/node/.npm:size=32m,uid=1000,gid=1000,nosuid,nodev
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173/').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 2s
+      retries: 6
 
 volumes:
   postgres_data:
