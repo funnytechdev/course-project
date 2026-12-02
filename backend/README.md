@@ -1,4 +1,4 @@
-# Backend — занятие 2
+# Backend — занятия 2–3
 
 Java 25, Spring Boot 4.1.3 (webmvc + jdbc/`JdbcClient`), `spring-security-crypto`
 только ради BCrypt (без Spring Security), PostgreSQL 16. Сборка — Gradle 9.9.3
@@ -74,7 +74,9 @@ probe/                     /usr/local/bin/probe — проверка /health д�
 Через переменные окружения (их передаёт `compose.yaml`):
 `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` (обязательны), `DB_HOST`/`DB_PORT`
 (по умолчанию `db:5432`), `SESSION_TTL` (ISO-8601, по умолчанию `PT1H`),
-`SCORE_SOURCE` (поддерживается только `random-v1`), `SEED_PASSWORD` (только для `seed`).
+`SCORE_SOURCE` (поддерживается только `random-v1`), `SEED_PASSWORD` (только для `seed`),
+`RESUME_MAX_BYTES` (предел файла резюме в байтах; тот же из `.env` получает фронтенд,
+совпадение с контрактом проверяет `checks/lesson-03/config_check.py`).
 Остальные пределы — свойства `cvmatch.*` в `application.properties`.
 
 ## Тесты
@@ -88,6 +90,8 @@ probe/                     /usr/local/bin/probe — проверка /health д�
   форма multipart, ошибки самого Spring, `X-Request-ID`, `/health`;
 - `RealTomcatTest` — ошибки уровня контейнера и потоковые пределы multipart на настоящем Tomcat;
 - `SessionLifecycleTest`, `SeedCommandTest` (перенос тестов эталона), `ResumeContentTest`.
+- `ReadInvariantTest` — GET и список возвращают сохранённую оценку и не вызывают оценщик
+  (аналог `checks/lesson-03/fault-lab/persistence.py`).
 
 Тесты выполняются при `docker compose build`. Отдельно, без локальной Java
 (в Git Bash на Windows добавьте `MSYS_NO_PATHCONV=1` и путь `"$(cygpath -w "$PWD")"`):

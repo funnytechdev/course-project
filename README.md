@@ -2,32 +2,42 @@
 
 ## 1. Что здесь есть и чего нет
 
-Состояние после занятия 2: запускаются база PostgreSQL 16.4 (сервис `db`)
-и бэкенд на Java 25 / Spring Boot 4.1 (сервис `backend`, порт `127.0.0.1:8080`).
+Состояние после занятия 3. Три сервиса в Docker Compose:
 
-Бэкенд реализует шесть методов публичного контракта
-[`contracts/public.openapi.json`](contracts/public.openapi.json):
-вход, текущий пользователь, выход, создание анализа (загрузка резюме
-и текст вакансии), список и просмотр своих анализов. Оценка пока случайная
-(`random-v1`), как в эталоне курса. Подробности — в [`backend/README.md`](backend/README.md),
-отчёт по занятию — в [`docs/lesson-02-report.md`](docs/lesson-02-report.md).
+| Сервис | Что это | Адрес |
+|---|---|---|
+| `db` | PostgreSQL 16.4 | `127.0.0.1:55432` |
+| `backend` | Java 25 / Spring Boot 4.1 — шесть методов публичного контракта [`contracts/public.openapi.json`](contracts/public.openapi.json) | `127.0.0.1:8080` |
+| `frontend` | React 18 + VKUI 6 + MobX 6 на Vite: вход, загрузка резюме, история, результат | http://localhost:5173/ |
 
-Чего здесь ещё нет: фронтенда (`frontend/`, занятие 3), сервиса модели
-(`ds/`), регистрации, обновления токена, отложенной обработки анализа.
+Фронтенд обращается к бэкенду через прокси Vite на том же адресе (`/api`, `/health`),
+поэтому пропуск — HttpOnly-cookie сервера — работает без CORS. Может работать и без
+бэкенда, на синтетической подмене (`VITE_API_MODE=mock`).
+Оценка пока случайная (`random-v1`), как в эталоне курса.
+
+Подробности: [`backend/README.md`](backend/README.md), [`frontend/README.md`](frontend/README.md),
+отчёты — [`docs/lesson-02-report.md`](docs/lesson-02-report.md),
+[`docs/lesson-03-report.md`](docs/lesson-03-report.md), таблицы состояний экранов —
+[`docs/lesson-03-states.md`](docs/lesson-03-states.md).
+
+Чего здесь ещё нет: сервиса модели (`ds/`), регистрации, токена обновления, отложенной
+обработки анализа, PDF/DOCX.
 
 | Путь | Что это |
 |---|---|
 | `backend/` | Java-сервис: исходники, тесты, Gradle wrapper, Dockerfile |
+| `frontend/` | React-приложение, тесты, Dockerfile |
 | `contracts/` | OpenAPI-контракты: публичный API и сервис модели |
 | `checks/lesson-02/` | проверка контракта, `smoke.sh`, коллекция `requests.http` |
+| `checks/lesson-03/` | проверка совпадения пределов загрузки, учебная `fault-lab` |
 | `testdata/` | синтетические резюме и вакансия |
-| `docs/` | отчёт по занятию |
+| `docs/` | отчёты, таблицы состояний, протокол проверки на человеке |
 
 ## 2. Что нужно установить
 
-Git, Docker Desktop с Docker Compose, curl и Python 3 (только для проверки
-контракта). Java и Gradle ставить не нужно: сборка и тесты идут внутри Docker.
-Команды выполняются в Bash (в Windows — Git Bash). Проверка:
+Git, Docker Desktop с Docker Compose и curl. Java, Gradle, Node/npm и Python ставить
+не нужно: сборка, тесты и проверки идут внутри Docker. Команды выполняются в Bash
+(в Windows — Git Bash). Проверка:
 
 ```bash
 git --version
@@ -35,7 +45,6 @@ docker --version
 docker compose version
 docker info
 curl --version
-python3 --version   # в Windows может называться py -3 или python
 ```
 
 Все команды завершаются без ошибок. Для коллекции запросов нужен IntelliJ IDEA
@@ -52,15 +61,24 @@ cp .env.example .env
 Файл `.env` не попадает в Git. В нём можно поменять пароль базы
 (`POSTGRES_PASSWORD`) и внешний порт базы (`POSTGRES_PORT`, если 55432 занят).
 Имена переменных менять нельзя — их читает `compose.yaml`.
-Необязательная переменная `SESSION_TTL` (по умолчанию `PT1H`) задаёт срок
-жизни сеанса — укорачивайте её только чтобы вручную посмотреть ответ
-`token_expired`.
+
+| Переменная | Что задаёт |
+|---|---|
+| `RESUME_MAX_BYTES`, `RESUME_FORMATS` | предел и формат файла резюме — **один источник** для backend и frontend; должны совпадать с контрактом (проверка в разделе 4) |
+| `VITE_API_MODE` | `http` — настоящий backend, `mock` — подмена в браузере |
+| `VITE_API_BASE_URL` | пусто — тот же адрес, что у страницы |
+| `API_PROXY_TARGET` | куда прокси Vite отправляет `/api` и `/health` (`http://backend:8080`) |
+| `SESSION_TTL` (необязательно) | срок сеанса, по умолчанию `PT1H`; укорачивайте только чтобы вручную посмотреть «сессия истекла» |
+
+Если `.env` создан на занятии 2, допишите в него новые строки из `.env.example`
+(начиная с `RESUME_MAX_BYTES`), иначе `config` сообщит `RESUME_MAX_BYTES is required`.
 
 Если эти переменные уже заданы в текущей сессии терминала, Compose возьмёт
 их вместо значений из `.env`. Перед запуском уберите их:
 
 ```bash
-unset POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD POSTGRES_PORT SESSION_TTL SCORE_SOURCE
+unset POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD POSTGRES_PORT SESSION_TTL SCORE_SOURCE \
+  RESUME_MAX_BYTES RESUME_FORMATS VITE_API_MODE VITE_API_BASE_URL API_PROXY_TARGET
 ```
 
 ## 4. Как проверить конфигурацию
@@ -69,29 +87,60 @@ unset POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD POSTGRES_PORT SESSION_TTL SCOR
 docker compose --env-file .env config --quiet
 docker compose --env-file .env config --services
 docker compose --env-file .env config --volumes
-python3 checks/lesson-02/contract_check.py
+MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W 2>/dev/null || pwd)":/repo:ro -w /repo \
+  python:3.15.2-slim-trixie python -I checks/lesson-02/contract_check.py
+MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W 2>/dev/null || pwd)":/repo:ro -w /repo \
+  python:3.15.2-slim-trixie python -I checks/lesson-03/config_check.py
 ```
 
-Ожидаемо: первая команда ничего не выводит (код возврата 0), затем
-`db` и `backend`, затем `postgres_data`, затем
-`contract check: PASS (shape only; runtime remains a separate check)`.
+Ожидаемо: первая команда ничего не выводит (код возврата 0), затем `db`, `frontend`,
+`backend` (в любом порядке), затем `postgres_data`, затем
+`contract check: PASS (shape only; runtime remains a separate check)` и
+`config check: PASS (resume <= 131072 bytes, formats .txt everywhere)`.
 Полный `config` без `--quiet` не публикуйте — он печатает пароль.
+`pwd -W` даёт путь в виде Windows для Docker Desktop (в других системах сработает `pwd`).
 
 ## 5. Как собрать и запустить
 
 ```bash
 docker compose --env-file .env build
-docker compose --env-file .env up -d --wait --wait-timeout 120
+docker compose --env-file .env up -d --wait --wait-timeout 180
 docker compose --env-file .env ps
 ```
 
-`build` собирает бэкенд и **прогоняет все тесты** (MockMvc и встроенный Tomcat
-с фейковыми репозиториями, без базы): если тест упал, образ не собирается.
-Первая сборка скачивает зависимости и идёт несколько минут.
-`up --wait` возвращает управление, когда оба сервиса в состоянии `(healthy)`:
-у `db` это `pg_isready`, у `backend` — `/usr/local/bin/probe` (запрос `GET /health`).
-Схема базы применяется бэкендом при каждом старте (идемпотентно), поэтому
-работает и на томе, оставшемся от занятия 1.
+`build` собирает бэкенд и **прогоняет все его тесты** (MockMvc и встроенный Tomcat
+с фейковыми репозиториями, без базы), а фронтенд — проверяет, что он собирается:
+если тест или сборка упали, образ не собирается. Первая сборка скачивает зависимости
+и идёт несколько минут. `up --wait` возвращает управление, когда все три сервиса
+в состоянии `(healthy)`: `db` — `pg_isready`, `backend` — `/usr/local/bin/probe`
+(`GET /health`), `frontend` — ответ dev-сервера на `/`.
+
+Проверки фронтенда (backend и база для них не нужны):
+
+```bash
+docker compose --env-file .env run --rm --no-deps --entrypoint npm frontend run typecheck
+docker compose --env-file .env run --rm --no-deps --entrypoint npm frontend run test:api
+docker compose --env-file .env run --rm --no-deps --entrypoint npm frontend run test:store
+docker compose --env-file .env run --rm --no-deps --entrypoint npm frontend run test
+docker compose --env-file .env run --rm --no-deps --entrypoint npm frontend run build
+```
+
+Ожидаемо: `typecheck` без вывода, `mock_api_tests=PASS`, `candidate_store_tests=PASS`,
+`npm test` — пять строк `…=PASS`, `build` — `✓ built in …`.
+
+Учебная лаборатория `checks/lesson-03/fault-lab` — только в Docker: Python — официальным
+образом `python`, Node — образом `frontend`:
+
+```bash
+MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W 2>/dev/null || pwd)/checks/lesson-03/fault-lab":/lab:ro -w /lab \
+  python:3.15.2-slim-trixie python -I persistence.py
+MSYS_NO_PATHCONV=1 docker compose --env-file .env run --rm --no-deps \
+  -v "$(pwd -W 2>/dev/null || pwd)/checks/lesson-03/fault-lab":/lab:ro -w /lab --entrypoint node frontend selection.mjs
+```
+
+Ожидаемо: `OK` и `PASS: stale A–B–A and stale rejection reproduced; generation guard verified.`
+Свои аналоги: тест бэкенда `ReadInvariantTest` (GET не пересчитывает оценку) и проверки
+`sessionVersion`/`selectionVersion` в `frontend/tests`.
 
 ## 6. Как подготовить пользователей и проверить работу
 
@@ -108,25 +157,47 @@ docker compose --env-file .env run --rm backend seed
 для автоматизации можно передать пароль через переменную:
 `SEED_PASSWORD=... docker compose --env-file .env run --rm -e SEED_PASSWORD backend seed`.
 
-Проверка состояния и всех сценариев:
+Проверка сервера:
 
 ```bash
 MSYS_NO_PATHCONV=1 docker compose --env-file .env exec -T backend /usr/local/bin/probe
 curl -s http://127.0.0.1:8080/health
+curl -s http://127.0.0.1:5173/health
 bash checks/lesson-02/smoke.sh
 ```
 
-Ожидаемо: `probe=ok operation=health`, `{"status":"ok"}`, а `smoke.sh` спросит
-пароли learner-a и learner-b (скрытый ввод), проверит коды ответов всех
-сценариев занятия (вход, лимит попыток, отказ без токена и с истёкшим токеном,
-чужой анализ, слишком большой файл, бинарный файл, файл без текста, повторный
-анализ, выход) и закончит строкой `Итог: пройдено N, ошибок 0` с кодом 0.
+Ожидаемо: `probe=ok operation=health`, дважды `{"status":"ok"}` (второй — через прокси
+фронтенда), а `smoke.sh` спросит пароли learner-a и learner-b (скрытый ввод), проверит
+все сценарии занятия 2 и закончит строкой `Итог: пройдено N, ошибок 0` с кодом 0.
 `MSYS_NO_PATHCONV=1` нужен только в Git Bash на Windows, в других системах не мешает.
+
+Проверка интерфейса в браузере — откройте **http://localhost:5173/**:
+
+1. Сначала на мгновение видно «Проверяем, выполнен ли вход…», затем форма входа.
+2. Войдите как `learner-a@example.invalid` → «История анализов», пусто, кнопка «Загрузить резюме».
+3. «Новый анализ»: ограничения файла видны до выбора; выберите PDF — ошибка у поля файла;
+   выберите `testdata/resume.txt`, вставьте `testdata/vacancy.txt` → «Сравнить» →
+   «Отправляем файл…», «Файл получен. Сравниваем…» → результат.
+4. «К истории» → запись на месте; клик по ней открывает тот же результат.
+5. Начните новый анализ, вставьте вакансию и обновите страницу: текст на месте, экран просит
+   выбрать файл снова.
+6. «Выйти» → форма входа.
+
+Посмотреть «сессия истекла» вручную:
+
+```bash
+SESSION_TTL=PT1M docker compose --env-file .env up -d --wait backend
+```
+
+войдите, подождите больше минуты и выполните любое действие: вход с пояснением
+«Сессия истекла…», после входа — то же место с сохранённым текстом. Вернуть как было:
+`docker compose --env-file .env up -d --wait backend`.
 
 Коллекция для IntelliJ HTTP Client — [`checks/lesson-02/requests.http`](checks/lesson-02/requests.http).
 Пароли для неё положите в `checks/lesson-02/http-client.private.env.json`
 (образец — `http-client.private.env.json.example`; файл в `.gitignore`)
-и выберите окружение `local`.
+и выберите окружение `local`. Протокол проверки на человеке —
+[`docs/lesson-03-user-test.md`](docs/lesson-03-user-test.md).
 
 ## 7. Как остановить
 
@@ -145,16 +216,22 @@ docker compose --env-file .env down
 | Симптом | Причина | Что сделать |
 |---|---|---|
 | `required variable POSTGRES_DB is missing a value` | Нет файла `.env` или в нём нет переменной | `cp .env.example .env` |
-| `no such service: DB` | Имя сервиса набрано не в том регистре | Использовать `db` и `backend` |
+| `RESUME_MAX_BYTES is required` | `.env` от занятия 2 без новых строк | Дописать строки из `.env.example` (раздел 3) |
+| `config check: FAIL: resume size limit differs` | Предел в `.env.example` не совпадает с контрактом или запасными значениями | Привести к одному значению во всех названных местах |
+| `no such service: DB` | Имя сервиса набрано не в том регистре | Использовать `db`, `backend`, `frontend` |
 | `build` падает на `:test` | Не прошёл тест бэкенда | Прочитать вывод `FAILED` над ошибкой, исправить код, собрать снова |
+| `build` падает на `npm run build` | Ошибка сборки фронтенда | `run --rm --no-deps --entrypoint npm frontend run typecheck` покажет место |
 | `backend` в `unhealthy` или перезапускается | База недоступна или неверный пароль в `.env` | `docker compose --env-file .env logs backend` |
+| На странице «У нас что-то сломалось, поэтому проверить вход не удалось» | Фронтенд в режиме `http`, а backend не запущен | `docker compose --env-file .env up -d --wait` или режим `VITE_API_MODE=mock` |
+| Страница пишет «неверных настроек сборки» | В `.env` недопустимое `VITE_API_MODE` или `RESUME_*` | Исправить значение и `up -d frontend` |
 | `exec: "C:/Program Files/Git/usr/local/bin/probe": ... no such file` | Git Bash подменил путь `/usr/local/bin/probe` | Добавить `MSYS_NO_PATHCONV=1` перед командой |
+| `docker run -v` монтирует пустой каталог | Git Bash передал путь вида `/c/Users/...` | Использовать `$(pwd -W)` и `MSYS_NO_PATHCONV=1`, как в разделе 4 |
 | `seed failed: interactive terminal required` | `run` запущен без терминала (`-T`, перенаправление ввода) | Запустить в обычном терминале или передать `SEED_PASSWORD` |
 | `seed failed: training password length invalid` | Пароль короче 12 или длиннее 72 байт | Ввести пароль другой длины (кириллица — 2 байта на букву) |
-| `401 invalid_login` при правильном пароле | `seed` не запускался или запускался с другим паролем | Повторить `seed` |
-| `429 too_many_attempts` | 5 неудачных входов за 15 минут | Подождать столько секунд, сколько в `Retry-After` |
-| `401 token_expired` | Сеанс старше `SESSION_TTL` | Войти заново |
-| `port is already allocated` (8080 или 55432) | Порт занят другим процессом | Остановить его или задать другой `POSTGRES_PORT`; порт 8080 занят — освободить его |
+| «e-mail или пароль не подходят» при правильном пароле | `seed` не запускался или запускался с другим паролем | Повторить `seed` |
+| «Слишком много неудачных попыток» (429) | 5 неудачных входов за 15 минут | Подождать столько, сколько показано на экране |
+| «Сессия истекла» | Сеанс старше `SESSION_TTL` | Войти заново — приложение вернёт на место |
+| `port is already allocated` (5173, 8080 или 55432) | Порт занят другим процессом | Остановить его или задать другой `POSTGRES_PORT`; 5173 и 8080 — освободить |
 | `bind: An attempt was made to access a socket in a way forbidden by its access permissions` (Windows) | Порт попал в диапазон, зарезервированный Windows (winnat / Hyper-V) | В PowerShell от администратора: `net stop winnat`, затем `net start winnat` |
 | `password authentication failed` | Пароль в `.env` изменён после первого запуска | Проверить `logs db`; затем `down -v` и повторный запуск (данные будут удалены) |
 | Запуск идёт с чужими значениями | Переменные экспортированы в оболочке | Выполнить `unset` из раздела 3 |
@@ -165,6 +242,8 @@ docker compose --env-file .env down
 Используются только синтетические значения курса: резюме и вакансии из
 `testdata/`, пользователи `@example.invalid`, учебные пароли. Реальные резюме
 и персональные данные нельзя помещать в репозиторий, папку проекта, базу,
-логи и скриншоты. Текст резюме хранится в базе (как в эталоне) и никогда не
-возвращается API. Пароли, cookie `edu_session`, `.env` и
-`http-client.private.env.json` не публикуются и не попадают в Git.
+логи, скриншоты и записи экрана. Текст резюме хранится в базе (как в эталоне) и
+никогда не возвращается API. Браузер хранит в `sessionStorage` вкладки только
+черновик текста вакансии и последний экран (до выхода по кнопке или закрытия вкладки);
+пароль, cookie и файл резюме туда не попадают. Пароли, cookie `edu_session`, `.env`,
+`node_modules/`, `dist/` и `http-client.private.env.json` не публикуются и не попадают в Git.

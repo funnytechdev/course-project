@@ -2,7 +2,8 @@
 passes to both services), the contract, the backend fallback and the frontend fallback.
 
 Run inside the official Python image from the repository root (no host Python):
-    docker run --rm -v "$PWD":/repo -w /repo python:3.15.2-slim-trixie python -I checks/lesson-03/config_check.py
+    MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W 2>/dev/null || pwd)":/repo:ro -w /repo \\
+        python:3.15.2-slim-trixie python -I checks/lesson-03/config_check.py
 """
 import json
 import re
