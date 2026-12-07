@@ -197,7 +197,7 @@ export function createMockApi(options: MockApiOptions = {}): MockApi {
         analysis_id: String(nextId++),
         vacancy_text: vacancy,
         created_at: new Date(createdTick).toISOString(),
-        score_source: 'random-v1',
+        score_source: 'mock-v1',
         result: { score: syntheticScore(vacancy) },
         owner: owner.user_id,
       };

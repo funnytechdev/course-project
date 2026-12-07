@@ -306,6 +306,14 @@ export class CandidateStore {
     this.go({ screen: 'create' });
   }
 
+  compareAgain(): void {
+    if (this.detail === null || this.detailState !== 'success') return;
+    this.resetForm();
+    this.setVacancy(this.detail.vacancy_text);
+    this.draftRestored = true;
+    this.openCreate();
+  }
+
   // ---------- История и результат ----------
 
   async loadHistory(): Promise<void> {

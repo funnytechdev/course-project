@@ -125,6 +125,18 @@ async function failure(action: () => Promise<unknown>): Promise<ApiError> {
 }
 
 equal(parseRetryAfter('0'), 1, 'Retry-After не меньше секунды');
+{
+  const record = { analysis_id: '1', vacancy_text: 'v', created_at: '2026-01-01T00:00:00Z', score_source: 'score-v1' };
+  for (const result of [undefined, {}, { score: null }, { score: '0' }, { score: 101 }, { score: 2.5 }]) {
+    const invalid = { ...record, result };
+    const detailApi = createHttpApi({ fetch: fakeFetch(() => json(200, invalid)).fetch });
+    const listApi = createHttpApi({ fetch: fakeFetch(() => json(200, { items: [invalid] })).fetch });
+    equal((await failure(() => detailApi.getAnalysis('1'))).code, 'invalid_analysis', 'битый detail');
+    equal((await failure(() => listApi.listAnalyses())).code, 'invalid_analysis', 'битая запись истории');
+    equal((await failure(() => detailApi.createAnalysis({ resumeFile: new File(['x'], 'r.txt'), vacancyText: 'v' }))).code,
+      'invalid_analysis', 'битый ответ создания');
+  }
+}
 equal(parseRetryAfter('abc'), null, 'нечитаемый Retry-After игнорируется');
 
 console.log('http_api_tests=PASS');

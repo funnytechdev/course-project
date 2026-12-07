@@ -37,6 +37,12 @@ const api: CandidateApi = {
 const store = new CandidateStore(api);
 await store.login('learner-a@example.invalid', 'synthetic-password');
 equal(store.screen, 'list', 'успешный вход открывает историю');
+await store.selectAnalysis('1');
+store.compareAgain();
+equal(store.screen, 'create', 'повтор открывает форму');
+equal(store.vacancyText, 'vacancy-1', 'повтор использует текст выбранной записи');
+equal(store.needsFileAgain, true, 'для повтора нужен файл');
+equal(store.canSubmit, false, 'без повторного выбора файла нет отправки');
 
 const logoutFailureStore = new CandidateStore({
   ...api,

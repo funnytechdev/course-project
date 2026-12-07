@@ -2,6 +2,7 @@ import { ApiError, asFieldName } from '../api/apiError';
 import type { UploadLimits } from '../config';
 import type { FieldName } from '../types/candidate';
 import { formatBytes } from './formRules';
+import { resultCopy } from '../resultCopy';
 
 // Единый слой обработки отказов: любой отказ любого запроса превращается здесь в вид
 // (что делать приложению) и текст (что сказать человеку). Экраны ничего не разбирают —
@@ -95,6 +96,8 @@ export function describeFailure(error: unknown, operation: Operation, limits: Up
   }
 
   const { status, code } = error;
+  if (code === 'invalid_analysis') return { ...base, kind: 'server', message: resultCopy.invalid };
+  if (code === 'dependency_failed') return { ...base, kind: 'server', message: resultCopy.unavailable };
 
   if (status === 401) {
     if (operation === 'login') {

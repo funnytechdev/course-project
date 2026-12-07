@@ -47,6 +47,25 @@ function parseJson(text: string): unknown {
   }
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function parseAnalysis(value: unknown): Analysis {
+  if (!isRecord(value) || typeof value.analysis_id !== 'string' || !/^[1-9]\d*$/.test(value.analysis_id) ||
+      typeof value.vacancy_text !== 'string' || !value.vacancy_text.trim() ||
+      typeof value.created_at !== 'string' || !Number.isFinite(Date.parse(value.created_at)) ||
+      typeof value.score_source !== 'string' || !value.score_source.trim() || !isRecord(value.result)) {
+    throw new ApiError({ status: 502, code: 'invalid_analysis' });
+  }
+  const score = value.result.score;
+  if (typeof score !== 'number' || !Number.isInteger(score) || score < 0 || score > 100) {
+    throw new ApiError({ status: 502, code: 'invalid_analysis' });
+  }
+  return { analysis_id: value.analysis_id, score_source: value.score_source, created_at: value.created_at,
+    vacancy_text: value.vacancy_text, result: { score } };
+}
+
 // 2xx без ожидаемого JSON — тоже сбой сервера, а не «успех с пустыми данными».
 function successBody<T>(status: number, body: unknown, headers: { get(name: string): string | null }): T {
   if (body === null || typeof body !== 'object') {
@@ -67,7 +86,8 @@ export function createHttpApi(options: HttpApiOptions = {}): CandidateApi {
     if (contentType !== undefined) headers['Content-Type'] = contentType;
     let response: Response;
     try {
-      response = await doFetch(`${baseUrl}${path}`, { method, headers, body, credentials, cache: 'no-store' });
+      response = await doFetch(`${baseUrl}${path}`, { method, headers, body, credentials, cache: 'no-store',
+        signal: AbortSignal.timeout(15000) });
     } catch (error) {
       throw networkError(error);
     }
@@ -95,6 +115,7 @@ export function createHttpApi(options: HttpApiOptions = {}): CandidateApi {
     return new Promise<Analysis>((resolve, reject) => {
       const xhr = createXhr();
       xhr.open('POST', `${baseUrl}/api/v1/analyses`);
+      xhr.timeout = 15000;
       xhr.withCredentials = credentials === 'include';
       xhr.setRequestHeader('Accept', 'application/json');
       xhr.upload.onprogress = (event) => {
@@ -126,13 +147,21 @@ export function createHttpApi(options: HttpApiOptions = {}): CandidateApi {
       request<User>('POST', '/api/v1/auth/login', JSON.stringify({ email: input.email, password: input.password }), 'application/json'),
     me: () => request<User>('GET', '/api/v1/me'),
     logout: () => request<void>('POST', '/api/v1/auth/logout'),
-    createAnalysis: (input: CreateAnalysisInput, progress?: CreateAnalysisProgress) => {
+    createAnalysis: async (input: CreateAnalysisInput, progress?: CreateAnalysisProgress) => {
+      if (typeof File === 'undefined' || !(input.resumeFile instanceof File)) {
+        throw new ApiError({ status: 400, code: 'invalid_input', field: 'resume_file' });
+      }
       const form = new FormData();
       form.append('resume_file', input.resumeFile, input.resumeFile.name);
       form.append('vacancy_text', input.vacancyText);
-      return upload(form, progress);
+      return parseAnalysis(await upload(form, progress));
     },
-    listAnalyses: () => request<AnalysisList>('GET', '/api/v1/analyses'),
-    getAnalysis: (analysisId: string) => request<Analysis>('GET', `/api/v1/analyses/${encodeURIComponent(analysisId)}`),
+    listAnalyses: async (): Promise<AnalysisList> => {
+      const list = await request<unknown>('GET', '/api/v1/analyses');
+      if (!isRecord(list) || !Array.isArray(list.items)) throw new ApiError({ status: 502, code: 'invalid_analysis' });
+      return { items: list.items.map(parseAnalysis) };
+    },
+    getAnalysis: async (analysisId: string) =>
+      parseAnalysis(await request<unknown>('GET', `/api/v1/analyses/${encodeURIComponent(analysisId)}`)),
   };
 }
