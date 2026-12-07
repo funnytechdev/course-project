@@ -69,14 +69,6 @@ class JdbcAnalysisRepository implements AnalysisRepository {
         } catch (JacksonException e) {
             throw new StoredResultInvalidException("stored result is not JSON");
         }
-        if (node == null || !node.isObject() || node.size() != 1 || !node.has("score")) {
-            throw new StoredResultInvalidException("stored result must be exactly {\"score\": n}");
-        }
-        JsonNode score = node.get("score");
-        if (!score.isIntegralNumber() || !score.canConvertToInt()
-                || score.asInt() < 0 || score.asInt() > 100) {
-            throw new StoredResultInvalidException("stored score must be an integer 0..100");
-        }
-        return score.asInt();
+        return ScoreCalculator.readScore(node);
     }
 }

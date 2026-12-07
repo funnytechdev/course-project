@@ -22,7 +22,7 @@ class SessionLifecycleTest {
                 new CvMatchProperties.Upload(DataSize.ofKilobytes(128), DataSize.ofKilobytes(512)),
                 new CvMatchProperties.Session(Duration.ofHours(1), Duration.ofDays(1), false),
                 new CvMatchProperties.Login(5, Duration.ofMinutes(15), Duration.ofMinutes(15), 100),
-                new CvMatchProperties.Score("random-v1"),
+                new CvMatchProperties.Score(java.net.URI.create("http://ds:8090")),
                 new CvMatchProperties.Schema(false));
     }
 

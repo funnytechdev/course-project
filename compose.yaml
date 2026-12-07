@@ -1,4 +1,4 @@
-# Lesson 03: PostgreSQL + Java backend + React/VKUI frontend. All services run hardened: read-only root
+# Lesson 04: PostgreSQL, Java backend, React/VKUI frontend and frozen score service. Read-only root
 # filesystem, all capabilities dropped (db gets back only what its entrypoint needs),
 # no privilege escalation, writable /tmp only as tmpfs. Ports bind to 127.0.0.1 only.
 services:
@@ -29,13 +29,27 @@ services:
       start_period: 10s
       retries: 20
 
+  ds:
+    image: edu-ds-score:1.0.0
+    pull_policy: never
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:size=32m,nosuid,nodev
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
   backend:
     build: ./backend
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
       POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
-      SCORE_SOURCE: ${SCORE_SOURCE:-random-v1}
+      DS_BASE_URL: http://ds:8090
       # Session lifetime (ISO-8601 duration). Shorten only to try token_expired by hand.
       SESSION_TTL: ${SESSION_TTL:-PT1H}
       # Upload limit: the same .env value goes to the frontend below (one source).

@@ -18,7 +18,7 @@ public class TestFakes {
 
         @Override
         public String source() {
-            return "random-v1";
+            return "score-v1";
         }
 
         @Override

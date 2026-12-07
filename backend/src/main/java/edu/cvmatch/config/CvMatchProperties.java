@@ -50,12 +50,7 @@ public record CvMatchProperties(
         }
     }
 
-    public record Score(@DefaultValue("random-v1") String source) {
-        public Score {
-            if (!"random-v1".equals(source)) {
-                throw new IllegalArgumentException("cvmatch.score.source: only random-v1 is supported in lesson 02");
-            }
-        }
+    public record Score(@DefaultValue("http://ds:8090") java.net.URI baseUrl) {
     }
 
     public record Schema(@DefaultValue("true") boolean apply) {

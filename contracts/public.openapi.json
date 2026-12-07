@@ -483,6 +483,7 @@
           },
           "score_source": {
             "type": "string",
+            "description": "score-v1 for new model scores; random-v1 for historical random scores.",
             "minLength": 1
           },
           "result": {
@@ -579,7 +580,7 @@
         }
       },
       "DependencyFailed": {
-        "description": "Dependency failed",
+        "description": "502 dependency_failed. Scoring service unavailable, timed out or returned an invalid response. No analysis was created.",
         "content": {
           "application/json": {
             "schema": {

@@ -24,7 +24,7 @@ public class AnalysisService {
     public Analysis create(long ownerId, String resumeText, String vacancyText) {
         int score = scorer.score(resumeText, vacancyText);
         if (score < 0 || score > 100) {
-            throw ApiException.operationFailed("analysis_failed", "Analysis could not be prepared");
+            throw ApiException.dependencyFailed();
         }
         try {
             return analyses.insert(ownerId, resumeText, vacancyText, scorer.source(), score);

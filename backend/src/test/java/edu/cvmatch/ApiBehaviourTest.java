@@ -53,7 +53,7 @@ class ApiBehaviourTest extends ApiTestSupport {
                     .andExpect(status().isCreated())
                     .andExpect(header().string("Location", matchesPattern("/api/v1/analyses/[1-9][0-9]*")))
                     .andExpect(jsonPath("$.vacancy_text").value("Вакансия: Java, PostgreSQL"))
-                    .andExpect(jsonPath("$.score_source").value("random-v1"))
+                    .andExpect(jsonPath("$.score_source").value("score-v1"))
                     .andExpect(jsonPath("$.result.score").value(77))
                     .andExpect(jsonPath("$.created_at").value("2026-01-01T00:00:00Z")));
             // Exactly the reference fields: the resume text is never echoed.

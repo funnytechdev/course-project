@@ -14,13 +14,23 @@ CREATE TABLE IF NOT EXISTS analyses (
     vacancy_text text NOT NULL CHECK (length(btrim(vacancy_text)) BETWEEN 1 AND 20000),
     result jsonb NOT NULL,
     score_source text NOT NULL,
-    CHECK (score_source = 'random-v1'),
+    CONSTRAINT analyses_score_sources CHECK (score_source IN ('random-v1', 'score-v1')),
     created_at timestamptz NOT NULL DEFAULT now(),
     CHECK (jsonb_typeof(result) = 'object' AND result ? 'score'),
     CHECK (jsonb_typeof(result->'score') = 'number'),
     CHECK ((result->>'score')::numeric BETWEEN 0 AND 100),
     CHECK ((result->>'score')::numeric = trunc((result->>'score')::numeric))
 );
+
+-- PostgreSQL assigned this name to the original single-column CHECK.
+-- The quoted block is also one statement for Spring's ScriptUtils.
+DO 'BEGIN
+    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = ''analyses''::regclass
+               AND conname = ''analyses_score_source_check'') THEN
+        ALTER TABLE analyses DROP CONSTRAINT analyses_score_source_check,
+            ADD CONSTRAINT analyses_score_sources CHECK (score_source IN (''random-v1'', ''score-v1''));
+    END IF;
+END';
 
 CREATE INDEX IF NOT EXISTS analyses_owner_order
 ON analyses(user_id, created_at DESC, analysis_id DESC);

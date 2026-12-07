@@ -1,0 +1,38 @@
+{
+  "openapi": "3.0.3",
+  "info": {"title": "EDU DS score", "version": "1.0.0"},
+  "paths": {
+    "/health": {"get": {"responses": {"200": {"description": "Ready"}}}},
+    "/score": {
+      "post": {
+        "operationId": "score",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ScoreRequest"}}}
+        },
+        "responses": {
+          "200": {"description": "Score-only result", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ScoreResult"}}}},
+          "400": {"description": "Invalid input"},
+          "415": {"description": "JSON required"}
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ScoreRequest": {
+        "type": "object", "additionalProperties": false,
+        "required": ["resume_text", "vacancy_text"],
+        "properties": {
+          "resume_text": {"type": "string", "minLength": 1, "maxLength": 131072},
+          "vacancy_text": {"type": "string", "minLength": 1, "maxLength": 20000}
+        }
+      },
+      "ScoreResult": {
+        "type": "object", "additionalProperties": false,
+        "required": ["score"],
+        "properties": {"score": {"type": "integer", "minimum": 0, "maximum": 100}}
+      }
+    }
+  }
+}

@@ -113,6 +113,10 @@ public class ApiException extends RuntimeException {
                 "resume_file");
     }
 
+    public static ApiException dependencyFailed() {
+        return new ApiException(HttpStatus.BAD_GATEWAY, "dependency_failed", "Scoring dependency failed");
+    }
+
     public static ApiException operationFailed(String code, String message) {
         return new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, code, message);
     }
