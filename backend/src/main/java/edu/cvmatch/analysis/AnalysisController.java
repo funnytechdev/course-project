@@ -168,6 +168,9 @@ public class AnalysisController {
         } catch (CharacterCodingException e) {
             throw ApiException.invalidInput(VACANCY_MESSAGE, VACANCY_FIELD);
         }
+        // Browsers serialize textarea line breaks as CRLF in multipart. Use the
+        // textarea's LF representation for counting, scoring and redisplay.
+        text = text.replace("\r\n", "\n");
         if (text.indexOf('\0') >= 0 || ResumeContent.isBlank(text)
                 || text.codePointCount(0, text.length()) > VACANCY_MAX_CHARS) {
             throw ApiException.invalidInput(VACANCY_MESSAGE, VACANCY_FIELD);

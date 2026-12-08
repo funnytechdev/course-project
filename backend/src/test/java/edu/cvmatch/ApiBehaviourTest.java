@@ -290,6 +290,10 @@ class ApiBehaviourTest extends ApiTestSupport {
         void vacancyLength() throws Exception {
             Cookie session = login(LEARNER_A);
             createAnalysis(session, "r".getBytes(), "r.txt", "я".repeat(20_000)).andExpect(status().isCreated());
+            String firstLine = "я".repeat(19_998);
+            createAnalysis(session, "r".getBytes(), "r.txt", firstLine + "\r\nx")
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.vacancy_text").value(firstLine + "\nx"));
             createAnalysis(session, "r".getBytes(), "r.txt", "я".repeat(20_001))
                     .andExpect(error(400, "invalid_input"));
             mvc.perform(multipart("/api/v1/analyses").cookie(session)
