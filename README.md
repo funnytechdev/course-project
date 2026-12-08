@@ -2,26 +2,26 @@
 
 ## 1. Что здесь есть и чего нет
 
-Состояние после занятия 3. Три сервиса в Docker Compose:
+После занятия 4 приложение использует четыре сервиса Docker Compose.
 
 | Сервис | Что это | Адрес |
 |---|---|---|
 | `db` | PostgreSQL 16.4 | `127.0.0.1:55432` |
+| `ds` | Учебная модель `edu-ds-score:1.0.0` | `http://ds:8090` внутри Compose |
 | `backend` | Java 25 / Spring Boot 4.1 — шесть методов публичного контракта [`contracts/public.openapi.json`](contracts/public.openapi.json) | `127.0.0.1:8080` |
 | `frontend` | React 18 + VKUI 6 + MobX 6 на Vite: вход, загрузка резюме, история, результат | http://localhost:5173/ |
 
 Фронтенд обращается к бэкенду через прокси Vite на том же адресе (`/api`, `/health`),
 поэтому пропуск — HttpOnly-cookie сервера — работает без CORS. Может работать и без
 бэкенда, на синтетической подмене (`VITE_API_MODE=mock`).
-Оценка пока случайная (`random-v1`), как в эталоне курса.
+Новые сравнения получают балл от модели (`score-v1`). В истории старых записей указан источник случайного балла (`random-v1`). [Отчёт по экрану результата](docs/lesson-04-report.md).
 
 Подробности: [`backend/README.md`](backend/README.md), [`frontend/README.md`](frontend/README.md),
 отчёты — [`docs/lesson-02-report.md`](docs/lesson-02-report.md),
 [`docs/lesson-03-report.md`](docs/lesson-03-report.md), таблицы состояний экранов —
 [`docs/lesson-03-states.md`](docs/lesson-03-states.md).
 
-Чего здесь ещё нет: сервиса модели (`ds/`), регистрации, токена обновления, отложенной
-обработки анализа, PDF/DOCX.
+Для сравнения нужен текст вакансии и файл резюме в формате TXT (UTF-8).
 
 | Путь | Что это |
 |---|---|
@@ -77,7 +77,7 @@ cp .env.example .env
 их вместо значений из `.env`. Перед запуском уберите их:
 
 ```bash
-unset POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD POSTGRES_PORT SESSION_TTL SCORE_SOURCE \
+unset POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD POSTGRES_PORT SESSION_TTL \
   RESUME_MAX_BYTES RESUME_FORMATS VITE_API_MODE VITE_API_BASE_URL API_PROXY_TARGET
 ```
 
@@ -94,7 +94,7 @@ MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W 2>/dev/null || pwd)":/repo:ro -w
 ```
 
 Ожидаемо: первая команда ничего не выводит (код возврата 0), затем `db`, `frontend`,
-`backend` (в любом порядке), затем `postgres_data`, затем
+`backend`, `ds` (в любом порядке), затем `postgres_data`, затем
 `contract check: PASS (shape only; runtime remains a separate check)` и
 `config check: PASS (resume <= 131072 bytes, formats .txt everywhere)`.
 Полный `config` без `--quiet` не публикуйте — он печатает пароль.
@@ -102,18 +102,28 @@ MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W 2>/dev/null || pwd)":/repo:ro -w
 
 ## 5. Как собрать и запустить
 
+Для полного стека нужен образ из поставки курса. Если вы получили архив, импортируйте его с помощью `docker load -i /путь/к/архиву.tar`. Перед запуском сверьте ID образа со значением из `.edu/seed.json` эталона.
+
 ```bash
-docker compose --env-file .env build
-docker compose --env-file .env up -d --wait --wait-timeout 180
+expected=sha256:c11a7d648fe7ef800620dd83dcb12a18811d3d319f8256d085e4d292c863848a
+test "$(docker image inspect --format '{{.Id}}' edu-ds-score:1.0.0)" = "$expected" &&
+docker compose --env-file .env build &&
+docker compose --env-file .env up -d --wait --wait-timeout 180 &&
 docker compose --env-file .env ps
 ```
 
 `build` собирает бэкенд и **прогоняет все его тесты** (MockMvc и встроенный Tomcat
 с фейковыми репозиториями, без базы), а фронтенд — проверяет, что он собирается:
 если тест или сборка упали, образ не собирается. Первая сборка скачивает зависимости
-и идёт несколько минут. `up --wait` возвращает управление, когда все три сервиса
+и идёт несколько минут. `up --wait` возвращает управление, когда все четыре сервиса
 в состоянии `(healthy)`: `db` — `pg_isready`, `backend` — `/usr/local/bin/probe`
-(`GET /health`), `frontend` — ответ dev-сервера на `/`.
+(`GET /health`), `ds` — ответ модели на `/health`, `frontend` — ответ dev-сервера на `/`.
+
+Для проверки миграции, нуля, тайм-аута, остановки DS и повтора запустите отдельный тестовый стек с управляемыми ответами. Скрипт создаёт временный проект со своим томом и освобождает его по завершении.
+
+```bash
+bash checks/lesson-04/check.sh
+```
 
 Проверки фронтенда (backend и база для них не нужны):
 
@@ -178,7 +188,7 @@ bash checks/lesson-02/smoke.sh
 3. «Новый анализ»: ограничения файла видны до выбора; выберите PDF — ошибка у поля файла;
    выберите `testdata/resume.txt`, вставьте `testdata/vacancy.txt` → «Сравнить» →
    «Отправляем файл…», «Файл получен. Сравниваем…» → результат.
-4. «К истории» → запись на месте; клик по ней открывает тот же результат.
+4. Обновите страницу результата. «К истории» открывает список, выбор записи возвращает тот же балл. Нажмите «Сравнить ещё раз», измените вакансию или подберите другое резюме, выберите TXT и нажмите «Сравнить».
 5. Начните новый анализ, вставьте вакансию и обновите страницу: текст на месте, экран просит
    выбрать файл снова.
 6. «Выйти» → форма входа.

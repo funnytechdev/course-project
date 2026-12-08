@@ -1,0 +1,18 @@
+# Test override only. Use with a fresh project name and .env.example.
+services:
+  db:
+    ports: !reset []
+  backend:
+    image: cvmatch-lesson04-backend
+    ports: !override ["127.0.0.1::8080"]
+  frontend:
+    image: cvmatch-lesson04-frontend
+    ports: !override ["127.0.0.1::5173"]
+    volumes:
+      - ./checks/lesson-04:/checks:ro
+      - ./testdata:/testdata:ro
+  ds:
+    image: python:3.15.2-slim-trixie
+    command: ["python", "-I", "/fixture.py"]
+    volumes:
+      - ./checks/lesson-04/fixture.py:/fixture.py:ro

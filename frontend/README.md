@@ -1,4 +1,4 @@
-# Frontend — занятие 3
+# Frontend — занятия 3–4
 
 React 18 + VKUI 6 + MobX 6, сборка Vite 6, TypeScript 5.7. Версии закреплены
 `package-lock.json` из материалов курса и не обновлялись. Node/npm на хосте не нужны:
@@ -12,6 +12,7 @@ React 18 + VKUI 6 + MobX 6, сборка Vite 6, TypeScript 5.7. Версии з
 ```
 src/
   types/candidate.ts      контракт CandidateApi (поля как в contracts/public.openapi.json)
+  resultCopy.ts           тексты оценки и истории, пояснения источников
   api/apiError.ts         ApiError: status (0 = нет сети), code, field, request_id, Retry-After
   api/mockApi.ts          createMockApi, MockApiError, failNext, expireSession — Promise-подмена
                           с теми же статусами и кодами, что у сервера; реэкспорт CandidateApi
@@ -25,8 +26,7 @@ src/
                           ErrorMessage (role="alert") / Pending (role="status")
   app/App.tsx             выбор экрана по store.screen; старт — GET /me
   config.ts               настройки сборки (VITE_*)
-tests/                    mockApi и candidateStore — из архива курса без изменений;
-                          failureLayer, httpApi, formRules — свои
+tests/                    проверки API, состояния экранов, формы и обработки ошибок
 ```
 
 `data-testid`: `email`, `password`, `login`, `resume-file`, `vacancy`, `create`,

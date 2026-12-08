@@ -1,9 +1,9 @@
-# Backend — занятия 2–3
+# Backend — занятия 2–4
 
 Java 25, Spring Boot 4.1.3 (webmvc + jdbc/`JdbcClient`), `spring-security-crypto`
 только ради BCrypt (без Spring Security), PostgreSQL 16. Сборка — Gradle 9.9.3
 через wrapper (Groovy DSL). Внешний контракт совместим с эталоном курса
-`after-lesson-02` и описан в [`../contracts/public.openapi.json`](../contracts/public.openapi.json).
+`after-lesson-04` по шести операциям. Расширения описаны в [публичном контракте](../contracts/public.openapi.json).
 
 ## Методы
 
@@ -13,7 +13,7 @@ Java 25, Spring Boot 4.1.3 (webmvc + jdbc/`JdbcClient`), `spring-security-crypto
 | `POST /api/v1/auth/login` | 200 `User` + cookie `edu_session` | 400 `invalid_input`, 401 `invalid_login`, 413, 415, 429 `too_many_attempts` |
 | `GET /api/v1/me` | 200 `User` | 401 `unauthorized` / `token_expired` |
 | `POST /api/v1/auth/logout` | 204, cookie сброшен | 401 |
-| `POST /api/v1/analyses` (multipart `resume_file`, `vacancy_text`) | 201 `Analysis` с результатом, `Location` | 400, 401, 413 `invalid_file` / `payload_too_large`, 415 `unsupported_media_type` / `unsupported_file`, 422 `empty_file` |
+| `POST /api/v1/analyses` (multipart `resume_file`, `vacancy_text`) | 201 `Analysis` с результатом, `Location` | 400, 401, 413 `invalid_file` / `payload_too_large`, 415 `unsupported_media_type` / `unsupported_file`, 422 `empty_file`, 502 `dependency_failed` |
 | `GET /api/v1/analyses` | 200 `{"items":[...]}` новые сверху | 401 |
 | `GET /api/v1/analyses/{analysis_id}` | 200 `Analysis` | 400 `invalid_id`, 401, 403 `forbidden`, 404 `not_found` |
 
@@ -40,7 +40,7 @@ src/main/java/edu/cvmatch/
   auth/                AuthController, LoginService, LoginAttemptLimiter, SessionService,
                        AuthInterceptor — единственная проверка доступа, AuthenticatedUser
   analysis/            AnalysisController (multipart), ResumeContent (тип по содержимому),
-                       AnalysisService (403/404), ScoreCalculator (random-v1)
+                       AnalysisService (403/404), HttpScoreCalculator (score-v1)
   user/, health/, db/  JDBC-репозитории, /health, SchemaInitializer
   seed/                SeedCommand
 src/main/resources/
@@ -76,7 +76,7 @@ probe/                     /usr/local/bin/probe — проверка /health д�
 Через переменные окружения (их передаёт `compose.yaml`):
 `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` (обязательны), `DB_HOST`/`DB_PORT`
 (по умолчанию `db:5432`), `SESSION_TTL` (ISO-8601, по умолчанию `PT1H`),
-`SCORE_SOURCE` (поддерживается только `random-v1`), `SEED_PASSWORD` (только для `seed`),
+`DS_BASE_URL` (в Compose `http://ds:8090`), `SEED_PASSWORD` (только для `seed`),
 `RESUME_MAX_BYTES` (предел файла резюме в байтах; тот же из `.env` получает фронтенд,
 совпадение с контрактом проверяет `checks/lesson-03/config_check.py`).
 Остальные пределы — свойства `cvmatch.*` в `application.properties`.
