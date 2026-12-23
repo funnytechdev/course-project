@@ -5,6 +5,7 @@ import edu.cvmatch.web.AnalysisEvents;
 import edu.cvmatch.web.ApiException;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
@@ -35,7 +36,9 @@ class HttpScoreCalculator implements ScoreCalculator {
     HttpScoreCalculator(CvMatchProperties properties, JsonMapper json) {
         this.endpoint = properties.score().baseUrl().resolve("/score");
         this.timeout = properties.score().timeout();
-        this.client = HttpClient.newBuilder().connectTimeout(timeout).build();
+        // A stopped Compose service can leave a cached address that silently drops SYNs.
+        Duration connect = Duration.ofMillis(Math.min(1000, timeout.toMillis()));
+        this.client = HttpClient.newBuilder().connectTimeout(connect).build();
         this.json = json;
     }
 
@@ -88,6 +91,7 @@ class HttpScoreCalculator implements ScoreCalculator {
         } catch (TimeoutException e) {
             throw new Failure(TIMEOUT, "failed", true);
         } catch (ExecutionException e) {
+            if (e.getCause() instanceof HttpConnectTimeoutException) throw new Failure(UNAVAILABLE, "failed", true);
             if (e.getCause() instanceof HttpTimeoutException) throw new Failure(TIMEOUT, "failed", true);
             if (handler.oversize) throw new Failure(INVALID, "failed", false);
             if (handler.receivedHeaders) throw new Failure(INCOMPLETE, "failed", false);
