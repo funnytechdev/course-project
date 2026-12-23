@@ -1,4 +1,5 @@
 .cv-message {
+  overflow-wrap: anywhere;
   padding: 4px 16px 8px;
   display: grid;
   gap: 8px;

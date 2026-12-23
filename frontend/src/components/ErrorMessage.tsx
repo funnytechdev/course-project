@@ -20,7 +20,7 @@ export function ErrorMessage({ message, onRetry, retryLabel = 'Повторит�
       {(onRetry !== undefined || extra !== undefined) && (
         <div className="cv-actions">
           {onRetry !== undefined && (
-            <Button mode="secondary" size="m" onClick={onRetry}>
+            <Button type="button" mode="secondary" size="m" onClick={onRetry}>
               {retryLabel}
             </Button>
           )}

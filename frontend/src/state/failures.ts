@@ -24,6 +24,7 @@ export type FailureKind =
   | 'unknown';
 
 export interface Failure {
+  requestId: string | null;
   kind: FailureKind;
   message: string;
   field: FieldName | null;
@@ -77,8 +78,18 @@ function fieldMessage(field: FieldName, error: ApiError, limits: UploadLimits): 
   }
 }
 
+function scoreMessage(reason: string | null): string {
+  switch (reason) {
+    case 'timeout': return 'Не удалось дождаться оценки. Повторите позже.';
+    case 'invalid_response': return 'Не удалось прочитать оценку. Анализ не сохранён. Данные остались в форме.';
+    case 'unavailable': return 'Сервис оценки временно недоступен. Повторите позже или откройте историю.';
+    case 'incomplete_response': return 'Получен неполный результат. Анализ не сохранён. Данные остались в форме.';
+    default: return resultCopy.unavailable;
+  }
+}
+
 export function describeFailure(error: unknown, operation: Operation, limits: UploadLimits): Failure {
-  const base = { field: null, retryAfterSeconds: null } as const;
+  const base = { field: null, retryAfterSeconds: null, requestId: error instanceof ApiError ? error.requestId : null } as const;
   const action = ACTION[operation];
 
   if (!(error instanceof ApiError)) {
@@ -87,6 +98,10 @@ export function describeFailure(error: unknown, operation: Operation, limits: Up
     return { ...base, kind: 'unknown', message };
   }
 
+  if (operation === 'create' && (error.isNetwork || /^http_5/.test(error.code) || error.code === 'bad_response')) {
+    return { ...base, kind: 'network', message:
+      'Связь с сервером прервалась. Неизвестно, сохранён ли анализ. Перед повтором проверьте историю.' };
+  }
   if (error.isNetwork) {
     return {
       ...base,
@@ -97,7 +112,7 @@ export function describeFailure(error: unknown, operation: Operation, limits: Up
 
   const { status, code } = error;
   if (code === 'invalid_analysis') return { ...base, kind: 'server', message: resultCopy.invalid };
-  if (code === 'dependency_failed') return { ...base, kind: 'server', message: resultCopy.unavailable };
+  if (code === 'dependency_failed') return { ...base, kind: 'server', message: scoreMessage(error.scoreFailure) };
 
   if (status === 401) {
     if (operation === 'login') {

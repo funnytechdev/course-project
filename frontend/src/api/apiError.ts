@@ -1,12 +1,13 @@
 import type { FieldName } from '../types/candidate';
 
 // Единый вид отказа для обеих реализаций CandidateApi.
-// status = 0 — запрос не дошёл до сервера (нет сети, сервер недоступен).
+// status = 0 — ответ не получен. Сервер мог уже сохранить результат.
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly field: string | null;
   readonly requestId: string | null;
+  readonly scoreFailure: string | null;
   readonly retryAfterSeconds: number | null;
 
   constructor(init: {
@@ -15,6 +16,7 @@ export class ApiError extends Error {
     message?: string;
     field?: string | null;
     requestId?: string | null;
+    scoreFailure?: string | null;
     retryAfterSeconds?: number | null;
   }) {
     // message — техническое описание (для логов), а не текст для пользователя:
@@ -25,6 +27,7 @@ export class ApiError extends Error {
     this.code = init.code;
     this.field = init.field ?? null;
     this.requestId = init.requestId ?? null;
+    this.scoreFailure = init.scoreFailure ?? null;
     this.retryAfterSeconds = init.retryAfterSeconds ?? null;
   }
 
@@ -35,9 +38,9 @@ export class ApiError extends Error {
 
 export const NETWORK_ERROR_CODE = 'network_unavailable';
 
-export function networkError(cause?: unknown): ApiError {
+export function networkError(cause?: unknown, requestId?: string): ApiError {
   const detail = cause instanceof Error ? cause.message : 'request did not reach the server';
-  return new ApiError({ status: 0, code: NETWORK_ERROR_CODE, message: detail });
+  return new ApiError({ status: 0, code: NETWORK_ERROR_CODE, message: detail, requestId });
 }
 
 const FIELDS: readonly FieldName[] = ['email', 'password', 'resume_file', 'vacancy_text'];

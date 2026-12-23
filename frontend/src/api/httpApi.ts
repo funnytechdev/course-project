@@ -25,7 +25,7 @@ interface ErrorBody {
   error?: { code?: unknown; message?: unknown; field?: unknown; request_id?: unknown };
 }
 
-function errorFrom(status: number, body: unknown, headers: { get(name: string): string | null }): ApiError {
+function errorFrom(status: number, body: unknown, headers: { get(name: string): string | null }, id: string): ApiError {
   const detail = (body as ErrorBody | null)?.error;
   const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : null);
   return new ApiError({
@@ -33,7 +33,8 @@ function errorFrom(status: number, body: unknown, headers: { get(name: string): 
     code: text(detail?.code) ?? `http_${status}`,
     message: text(detail?.message) ?? `HTTP ${status}`,
     field: text(detail?.field),
-    requestId: text(detail?.request_id) ?? headers.get('X-Request-ID'),
+    requestId: text(detail?.request_id) ?? headers.get('X-Correlation-Id') ?? headers.get('X-Request-ID') ?? id,
+    scoreFailure: headers.get('X-Score-Failure'),
     retryAfterSeconds: parseRetryAfter(headers.get('Retry-After')),
   });
 }
@@ -82,23 +83,24 @@ export function createHttpApi(options: HttpApiOptions = {}): CandidateApi {
   const credentials: RequestCredentials = baseUrl === '' ? 'same-origin' : 'include';
 
   async function request<T>(method: string, path: string, body?: BodyInit, contentType?: string): Promise<T> {
-    const headers: Record<string, string> = { Accept: 'application/json' };
+    const id = crypto.randomUUID();
+    const headers: Record<string, string> = { Accept: 'application/json', 'X-Correlation-Id': id };
     if (contentType !== undefined) headers['Content-Type'] = contentType;
     let response: Response;
     try {
       response = await doFetch(`${baseUrl}${path}`, { method, headers, body, credentials, cache: 'no-store',
         signal: AbortSignal.timeout(15000) });
     } catch (error) {
-      throw networkError(error);
+      throw networkError(error, id);
     }
     let text: string;
     try {
       text = await response.text();
     } catch (error) {
-      throw networkError(error);
+      throw networkError(error, id);
     }
     const parsed = parseJson(text);
-    if (!response.ok) throw errorFrom(response.status, parsed, response.headers);
+    if (!response.ok) throw errorFrom(response.status, parsed, response.headers, id);
     if (response.status === 204) return undefined as T;
     return successBody<T>(response.status, parsed, response.headers);
   }
@@ -114,22 +116,22 @@ export function createHttpApi(options: HttpApiOptions = {}): CandidateApi {
     }
     return new Promise<Analysis>((resolve, reject) => {
       const xhr = createXhr();
+      const id = crypto.randomUUID();
       xhr.open('POST', `${baseUrl}/api/v1/analyses`);
       xhr.timeout = 15000;
       xhr.withCredentials = credentials === 'include';
       xhr.setRequestHeader('Accept', 'application/json');
+      xhr.setRequestHeader('X-Correlation-Id', id);
       xhr.upload.onprogress = (event) => {
         if (event.lengthComputable && event.total > 0) progress?.onUploadProgress?.(event.loaded / event.total);
       };
       xhr.upload.onload = () => progress?.onUploaded?.();
-      xhr.onerror = () => reject(networkError(new Error('upload failed')));
-      xhr.ontimeout = () => reject(networkError(new Error('upload timed out')));
-      xhr.onabort = () => reject(networkError(new Error('upload aborted')));
+      xhr.onerror = xhr.ontimeout = xhr.onabort = () => reject(networkError(undefined, id));
       xhr.onload = () => {
         const headers = { get: (name: string) => xhr.getResponseHeader(name) };
         const parsed = parseJson(xhr.responseText);
         if (xhr.status < 200 || xhr.status >= 300) {
-          reject(errorFrom(xhr.status, parsed, headers));
+          reject(errorFrom(xhr.status, parsed, headers, id));
           return;
         }
         try {

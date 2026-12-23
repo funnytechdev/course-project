@@ -139,4 +139,15 @@ equal(parseRetryAfter('0'), 1, 'Retry-After не меньше секунды');
 }
 equal(parseRetryAfter('abc'), null, 'нечитаемый Retry-After игнорируется');
 
+{
+  const { calls, fetch } = fakeFetch(() => json(502, { error: { code: 'dependency_failed' } },
+    { 'X-Score-Failure': 'timeout', 'X-Correlation-Id': 'response-id' }));
+  const api = createHttpApi({ fetch });
+  const error = await failure(() => api.me());
+  equal(error.scoreFailure, 'timeout', 'категория из заголовка');
+  equal(error.requestId, 'response-id', 'идентификатор из заголовка');
+  await failure(() => api.listAnalyses());
+  const ids = calls.map(call => new Headers(call.init.headers).get('X-Correlation-Id'));
+  assert(ids.every(id => id?.length === 36) && ids[0] !== ids[1], 'разные UUID на каждый запрос');
+}
 console.log('http_api_tests=PASS');

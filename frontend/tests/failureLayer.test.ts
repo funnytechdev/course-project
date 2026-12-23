@@ -307,4 +307,21 @@ async function loggedIn(api: CandidateApi, storage: StorageLike = memoryStorage(
   }
 }
 
+for (const [reason, hint] of [
+  ['timeout', 'дождаться'], ['invalid_response', 'прочитать'], ['unavailable', 'временно недоступен'],
+  ['incomplete_response', 'неполный результат'], [null, 'не ответил корректно'],
+  ['other', 'не ответил корректно'], ['network', 'проверьте историю'],
+] as const) {
+  const requestId = 'synthetic-request';
+  const error = reason === 'network' ? networkError(undefined, requestId)
+    : new ApiError({ status: 502, code: 'dependency_failed', scoreFailure: reason, requestId });
+  const store = await loggedIn({ ...baseApi, createAnalysis: async () => { throw error; } });
+  store.openCreate();
+  await store.chooseFile(resume());
+  store.setVacancy('Java');
+  await store.submitAnalysis();
+  assert(store.createError?.includes(hint) === true && store.createError.includes(requestId), 'причина и номер обращения');
+  equal(store.createPhase, 'idle', 'ожидание завершено');
+  equal(store.canSubmit, true, 'форма готова к ручному повтору');
+}
 console.log('failure_layer_tests=PASS');

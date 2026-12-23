@@ -4,6 +4,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
 RUN npm run build
-RUN chown -R node:node /app
+# Only cache/output directories need to be writable by Vite.
+RUN chown node:node /app /app/node_modules /app/dist
 USER node
 CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"]

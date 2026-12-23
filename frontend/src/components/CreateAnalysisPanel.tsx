@@ -127,6 +127,7 @@ export const CreateAnalysisPanel = observer(function CreateAnalysisPanel({ id, s
           <ErrorMessage
             message={store.createError}
             onRetry={store.canSubmit ? () => void store.submitAnalysis() : undefined}
+            extra={<Button type="button" mode="tertiary" size="m" onClick={store.openList}>К истории</Button>}
           />
 
           <FormItem>

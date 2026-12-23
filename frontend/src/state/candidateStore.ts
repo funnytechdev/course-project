@@ -474,7 +474,7 @@ export class CandidateStore {
         if (failure.kind === 'field' && (failure.field === 'resume_file' || failure.field === 'vacancy_text')) {
           this.createFieldErrors = { [failure.field]: failure.message };
         } else {
-          this.createError = failure.message;
+          this.createError = failure.requestId ? `${failure.message} Номер обращения — ${failure.requestId}` : failure.message;
         }
       });
       return false;
