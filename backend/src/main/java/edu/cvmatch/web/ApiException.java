@@ -117,6 +117,11 @@ public class ApiException extends RuntimeException {
         return new ApiException(HttpStatus.BAD_GATEWAY, "dependency_failed", "Scoring dependency failed");
     }
 
+    public static ApiException dependencyFailed(String category) {
+        return new ApiException(HttpStatus.BAD_GATEWAY, "dependency_failed", "Scoring dependency failed",
+                null, Map.of("X-Score-Failure", category));
+    }
+
     public static ApiException operationFailed(String code, String message) {
         return new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, code, message);
     }

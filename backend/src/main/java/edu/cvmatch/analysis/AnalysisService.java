@@ -1,5 +1,6 @@
 package edu.cvmatch.analysis;
 
+import edu.cvmatch.web.AnalysisEvents;
 import edu.cvmatch.web.ApiException;
 import java.util.List;
 import java.util.Optional;
@@ -26,9 +27,13 @@ public class AnalysisService {
         if (score < 0 || score > 100) {
             throw ApiException.dependencyFailed();
         }
+        long start = System.nanoTime();
         try {
-            return analyses.insert(ownerId, resumeText, vacancyText, scorer.source(), score);
+            Analysis saved = analyses.insert(ownerId, resumeText, vacancyText, scorer.source(), score);
+            AnalysisEvents.record("insert", "ok", start);
+            return saved;
         } catch (DataAccessException | StoredResultInvalidException e) {
+            AnalysisEvents.record("insert", "failed", start, 0, "analysis_store_failed");
             throw ApiException.operationFailed("analysis_store_failed", "Analysis could not be stored");
         }
     }

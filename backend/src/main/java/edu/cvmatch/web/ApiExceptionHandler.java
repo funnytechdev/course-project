@@ -39,7 +39,7 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ApiException.class)
     void api(ApiException e, HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (e.status().is5xxServerError()) {
-            log.error("operation failed: code={} cause={}", e.code(), e.getCause() == null ? "-" : e.getCause().toString());
+            log.error("operation failed: code={}", e.code());
         }
         writer.write(request, response, e);
     }
@@ -90,7 +90,7 @@ public class ApiExceptionHandler {
     /** Last resort: an unexpected failure. Logged with the request id; no details leak. */
     @ExceptionHandler(Exception.class)
     void unexpected(Exception e, HttpServletRequest request, HttpServletResponse response) throws IOException {
-        log.error("unexpected failure", e);
+        log.error("unexpected failure type={}", e.getClass().getSimpleName());
         writer.write(request, response, ApiException.operationFailed("internal_error", "Internal error"));
     }
 

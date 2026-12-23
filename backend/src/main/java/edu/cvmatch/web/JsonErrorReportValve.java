@@ -31,9 +31,7 @@ public class JsonErrorReportValve extends ErrorReportValve {
                 + "\",\"message\":\"" + ErrorCodes.messageFor(status)
                 + "\",\"field\":null,\"request_id\":\"" + requestId + "\"}}";
         try {
-            response.setHeader(RequestIdFilter.HEADER, requestId);
-            response.setHeader("Cache-Control", "no-store");
-            response.setHeader("X-Content-Type-Options", "nosniff");
+            RequestIdFilter.applyHeaders(response, requestId);
             response.setContentType("application/json");
             response.setCharacterEncoding("UTF-8");
             Writer writer = response.getReporter();

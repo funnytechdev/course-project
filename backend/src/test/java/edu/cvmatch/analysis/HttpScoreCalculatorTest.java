@@ -9,6 +9,9 @@ import edu.cvmatch.web.ApiException;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,10 +27,15 @@ class HttpScoreCalculatorTest {
     private final AtomicReference<String> requestBody = new AtomicReference<>();
     private volatile String reply = "{\"score\":0}";
     private volatile int status = 200;
+    private final AtomicInteger calls = new AtomicInteger();
+    private volatile boolean recover;
+    private volatile boolean stall;
+    private volatile boolean truncate;
 
     @BeforeEach
     void start() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
         server.createContext("/score", exchange -> {
             try (exchange) {
                 if (!exchange.getRequestMethod().equals("POST") ||
@@ -37,14 +45,35 @@ class HttpScoreCalculatorTest {
                 }
                 requestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
                 byte[] bytes = reply.getBytes(StandardCharsets.UTF_8);
-                exchange.sendResponseHeaders(status, bytes.length);
+                int attempt = calls.incrementAndGet();
+                exchange.sendResponseHeaders(recover && attempt > 1 ? 200 : status, bytes.length + (truncate ? 1 : 0));
+                if (stall) {
+                    try {
+                        Thread.sleep(1500);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
                 exchange.getResponseBody().write(bytes);
+                exchange.getResponseBody().flush();
+                if (truncate) {
+                    // Give the client time to consume the headers before the socket closes.
+                    try {
+                        Thread.sleep(100);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
             }
         });
         server.start();
+        scorer = calculator(Duration.ofSeconds(3));
+    }
+
+    private HttpScoreCalculator calculator(Duration timeout) {
         URI base = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
-        scorer = new HttpScoreCalculator(new CvMatchProperties(null, null, null,
-                new CvMatchProperties.Score(base, java.time.Duration.ofSeconds(3)), null), json);
+        return new HttpScoreCalculator(new CvMatchProperties(null, null, null,
+                new CvMatchProperties.Score(base, timeout), null), json);
     }
 
     @AfterEach
@@ -63,23 +92,65 @@ class HttpScoreCalculatorTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"{}", "null", "bad", "{\"score\":null}", "{\"score\":\"0\"}", "{\"score\":1.5}",
+    @ValueSource(strings = {"null", "bad", "{\"score\":0,\"score\":1}", "{\"score\":\"0\"}", "{\"score\":1.5}",
             "{\"score\":-1}", "{\"score\":101}", "{\"score\":0,\"extra\":2}", "{\"score\":0}{}"})
     void rejectsMalformedResult(String body) {
         reply = body;
-        expectFailure();
+        expectFailure("invalid_response", 1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "{}", "{\"score\":null}", "{\"score\":1"})
+    void missingOrCutOff(String body) {
+        reply = body;
+        expectFailure("incomplete_response", 1);
+    }
+
+    @Test
+    void connectionClosedDuringBody() {
+        truncate = true;
+        expectFailure("incomplete_response", 1);
+    }
+
+    @Test
+    void boundsResponse() {
+        reply += " ".repeat(16384);
+        expectFailure("invalid_response", 1);
+    }
+
+    @Test
+    void timesOutWhileReadingBody() {
+        scorer = calculator(Duration.ofMillis(400));
+        stall = true;
+        expectFailure("timeout", 2);
+    }
+
+    @Test
+    void recoversOnSecondAttempt() {
+        status = 503;
+        recover = true;
+        assertThat(scorer.score("TXT", "vacancy")).isZero();
+        assertThat(calls.get()).isEqualTo(2);
+    }
+
+    @Test
+    void doesNotRetryOtherHttpErrors() {
+        status = 500;
+        expectFailure("unavailable", 1);
     }
 
     @Test
     void rejectsNonSuccessEvenWithValidScore() {
         status = 503;
-        expectFailure();
+        expectFailure("unavailable", 2);
     }
 
-    private void expectFailure() {
+    private void expectFailure(String category, int expectedCalls) {
         assertThatThrownBy(() -> scorer.score("TXT", "vacancy")).isInstanceOfSatisfying(ApiException.class, e -> {
             assertThat(e.status().value()).isEqualTo(502);
             assertThat(e.code()).isEqualTo("dependency_failed");
+            assertThat(e.headers()).containsEntry("X-Score-Failure", category);
         });
+        assertThat(calls.get()).isEqualTo(expectedCalls);
     }
 }

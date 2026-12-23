@@ -22,19 +22,26 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class RequestIdFilter extends OncePerRequestFilter {
 
     public static final String HEADER = "X-Request-ID";
+    public static final String CORRELATION = "X-Correlation-Id";
     public static final String ATTRIBUTE = RequestIdFilter.class.getName() + ".id";
     private static final Pattern CLIENT_ID = Pattern.compile("^[A-Za-z0-9._-]{8,64}$");
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        String requestId = acceptOrGenerate(request.getHeader(HEADER));
+        long start = System.nanoTime();
+        boolean create = "POST".equals(request.getMethod()) && "/api/v1/analyses".equals(request.getRequestURI());
+        String correlation = request.getHeader(CORRELATION);
+        String requestId = valid(correlation) ? correlation : acceptOrGenerate(request.getHeader(HEADER));
         request.setAttribute(ATTRIBUTE, requestId);
         applyHeaders(response, requestId);
         MDC.put("request_id", requestId);
         try {
+            if (create) AnalysisEvents.record("received", "started", start);
             chain.doFilter(request, response);
         } finally {
+            if (create) AnalysisEvents.record("completed", Integer.toString(response.getStatus()), start,
+                    0, response.getHeader("X-Score-Failure"));
             MDC.remove("request_id");
         }
     }
@@ -42,6 +49,7 @@ public class RequestIdFilter extends OncePerRequestFilter {
     /** Also used by the error writer: an error dispatch may have reset the headers. */
     static void applyHeaders(HttpServletResponse response, String requestId) {
         response.setHeader(HEADER, requestId);
+        response.setHeader(CORRELATION, requestId);
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("X-Content-Type-Options", "nosniff");
     }
@@ -56,8 +64,12 @@ public class RequestIdFilter extends OncePerRequestFilter {
         return generated;
     }
 
+    private static boolean valid(String value) {
+        return value != null && CLIENT_ID.matcher(value).matches();
+    }
+
     private static String acceptOrGenerate(String fromClient) {
-        if (fromClient != null && CLIENT_ID.matcher(fromClient).matches()) {
+        if (valid(fromClient)) {
             return fromClient;
         }
         return UUID.randomUUID().toString();

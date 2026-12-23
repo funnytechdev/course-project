@@ -132,6 +132,7 @@ public abstract class ApiTestSupport {
             header().string("Cache-Control", "no-store").match(result);
             String requestId = result.getResponse().getHeader("X-Request-ID");
             assertThat(requestId).isNotBlank();
+            header().string("X-Correlation-Id", requestId).match(result);
             jsonPath("$.error.request_id").value(requestId).match(result);
             assertThat(result.getResponse().getContentType()).startsWith(MediaType.APPLICATION_JSON_VALUE);
         };
