@@ -1,0 +1,9 @@
+# Same site, separate origins on the browser's loopback interface.
+services:
+  frontend:
+    network_mode: service:backend
+    ports: !reset []
+    environment:
+      VITE_API_BASE_URL: http://127.0.0.1:8080
+  browser:
+    network_mode: service:backend

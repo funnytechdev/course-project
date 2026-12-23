@@ -1,0 +1,7 @@
+services:
+  ds:
+    image: python:3.15.2-slim-trixie
+    pull_policy: missing
+    command: ["python", "-I", "-u", "/fixture.py"]
+    volumes:
+      - ./checks/lesson-05/fixture.py:/fixture.py:ro

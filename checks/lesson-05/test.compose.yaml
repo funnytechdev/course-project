@@ -1,0 +1,24 @@
+# Use only in a fresh project with .env.example.
+services:
+  db:
+    ports: !reset []
+  backend:
+    ports: !override ["127.0.0.1::8080"]
+    environment:
+      CORS_ORIGINS: http://127.0.0.1:5173
+  frontend:
+    ports: !override ["127.0.0.1::5173"]
+  browser:
+    profiles: [check]
+    build: ./checks/lesson-05
+    network_mode: service:frontend
+    init: true
+    shm_size: 512m
+    tmpfs:
+      - /tmp
+    volumes:
+      - ./checks/lesson-05:/checks:ro
+      - ./testdata/score-controls.json:/controls.json:ro
+    environment:
+      - SEED_PASSWORD
+      - MODE

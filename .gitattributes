@@ -1,5 +1,7 @@
 * text=auto
 gradlew text eol=lf
 *.sh text eol=lf
+checks/lesson-05/mvp_brief_check.py text eol=lf
+testdata/score-controls.json text eol=lf
 *.bat text eol=crlf
 *.jar binary
