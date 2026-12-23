@@ -3,6 +3,7 @@ package edu.cvmatch.analysis;
 import edu.cvmatch.config.CvMatchProperties;
 import edu.cvmatch.web.AnalysisEvents;
 import edu.cvmatch.web.ApiException;
+import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpConnectTimeoutException;
@@ -13,8 +14,10 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
@@ -53,13 +56,13 @@ class HttpScoreCalculator implements ScoreCalculator {
         String id = MDC.get("request_id");
         var request = HttpRequest.newBuilder(endpoint).timeout(timeout)
                 .header("X-Correlation-Id", id != null ? id : UUID.randomUUID().toString())
-                .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofByteArray(body)).build();
+                .header("Content-Type", "application/json");
         for (int attempt = 1; ; attempt++) {
             if (Thread.currentThread().isInterrupted()) throw ApiException.dependencyFailed(UNAVAILABLE);
             AnalysisEvents.record("ds_call", "started", System.nanoTime(), attempt, null);
             long start = System.nanoTime();
             try {
-                byte[] result = send(request);
+                byte[] result = send(request, body);
                 long received = System.nanoTime();
                 int value = parse(result);
                 AnalysisEvents.at("ds_result", "200", start, received, attempt, null);
@@ -77,9 +80,18 @@ class HttpScoreCalculator implements ScoreCalculator {
         }
     }
 
-    private byte[] send(HttpRequest request) {
+    private byte[] send(HttpRequest.Builder builder, byte[] body) {
+        // DNS may stall before HttpClient's TCP timer starts. A response timeout
+        // is possible only once the transport has asked for the request body.
+        var sending = new AtomicBoolean();
+        var publisher = HttpRequest.BodyPublishers.ofInputStream(() -> {
+            sending.set(true);
+            return new ByteArrayInputStream(body);
+        });
+        var request = builder.POST(HttpRequest.BodyPublishers.fromPublisher(publisher, body.length)).build();
         var handler = new ScoreBodyHandler();
-        var pending = client.sendAsync(request, handler);
+        var pending = new FutureTask<>(() -> client.send(request, handler));
+        Thread.startVirtualThread(pending);
         try {
             var response = pending.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
             int status = response.statusCode();
@@ -89,10 +101,12 @@ class HttpScoreCalculator implements ScoreCalculator {
             Thread.currentThread().interrupt();
             throw new Failure(UNAVAILABLE, "interrupted", false);
         } catch (TimeoutException e) {
-            throw new Failure(TIMEOUT, "failed", true);
+            throw new Failure(sending.get() ? TIMEOUT : UNAVAILABLE, "failed", true);
         } catch (ExecutionException e) {
             if (e.getCause() instanceof HttpConnectTimeoutException) throw new Failure(UNAVAILABLE, "failed", true);
-            if (e.getCause() instanceof HttpTimeoutException) throw new Failure(TIMEOUT, "failed", true);
+            if (e.getCause() instanceof HttpTimeoutException) {
+                throw new Failure(sending.get() ? TIMEOUT : UNAVAILABLE, "failed", true);
+            }
             if (handler.oversize) throw new Failure(INVALID, "failed", false);
             if (handler.receivedHeaders) throw new Failure(INCOMPLETE, "failed", false);
             throw new Failure(UNAVAILABLE, "failed", true);
