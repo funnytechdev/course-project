@@ -18,13 +18,15 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Component
 class HttpScoreCalculator implements ScoreCalculator {
-    private static final Duration TIMEOUT = Duration.ofSeconds(3);
-    private final HttpClient client = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
+    private final Duration timeout;
+    private final HttpClient client;
     private final URI endpoint;
     private final JsonMapper json;
 
     HttpScoreCalculator(CvMatchProperties properties, JsonMapper json) {
         this.endpoint = properties.score().baseUrl().resolve("/score");
+        this.timeout = properties.score().timeout();
+        this.client = HttpClient.newBuilder().connectTimeout(timeout).build();
         this.json = json;
     }
 
@@ -36,12 +38,12 @@ class HttpScoreCalculator implements ScoreCalculator {
     @Override
     public int score(String resumeText, String vacancyText) {
         var body = json.writeValueAsBytes(Map.of("resume_text", resumeText, "vacancy_text", vacancyText));
-        var request = HttpRequest.newBuilder(endpoint).timeout(TIMEOUT)
+        var request = HttpRequest.newBuilder(endpoint).timeout(timeout)
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofByteArray(body)).build();
         var handler = HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofByteArray(), 16 * 1024);
         var pending = client.sendAsync(request, handler);
         try {
-            var response = pending.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+            var response = pending.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
             if (response.statusCode() != 200) throw ApiException.dependencyFailed();
             var result = json.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS,
                     DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY).readTree(response.body());

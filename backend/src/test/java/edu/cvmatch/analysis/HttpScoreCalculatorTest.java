@@ -44,7 +44,7 @@ class HttpScoreCalculatorTest {
         server.start();
         URI base = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
         scorer = new HttpScoreCalculator(new CvMatchProperties(null, null, null,
-                new CvMatchProperties.Score(base), null), json);
+                new CvMatchProperties.Score(base, java.time.Duration.ofSeconds(3)), null), json);
     }
 
     @AfterEach

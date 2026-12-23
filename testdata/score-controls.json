@@ -1,0 +1,5 @@
+{
+  "model_control_observed": {"request": {"resume_text": "Go PostgreSQL", "vacancy_text": "Go PostgreSQL Docker"}, "expected_score": 100},
+  "adapter_contract_examples": [0, 66, 100, "missing", "null", "wrong_type", "range", "oversize", "trailing_json", "timeout"],
+  "note": "Only 100 is an observed valid score from the frozen score image. Other values are isolated client/validator cases, not live image claims."
+}

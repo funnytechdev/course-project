@@ -1,5 +1,6 @@
 package edu.cvmatch.config;
 
+import java.net.URI;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
@@ -50,7 +51,22 @@ public record CvMatchProperties(
         }
     }
 
-    public record Score(@DefaultValue("http://ds:8090") java.net.URI baseUrl) {
+    public record Score(URI baseUrl, Duration timeout) {
+        public Score {
+            if (!isOrigin(baseUrl)) {
+                throw new IllegalArgumentException("DS_BASE_URL requires an HTTP(S) origin");
+            }
+            if (timeout == null || timeout.toMillis() < 1) {
+                throw new IllegalArgumentException("DS_TIMEOUT must be at least 1ms");
+            }
+        }
+    }
+
+    static boolean isOrigin(URI uri) {
+        return uri != null && ("http".equals(uri.getScheme()) || "https".equals(uri.getScheme()))
+                && uri.getHost() != null && uri.getRawUserInfo() == null && uri.getRawPath().isEmpty()
+                && uri.getRawQuery() == null && uri.getRawFragment() == null
+                && uri.getPort() != 0 && uri.getPort() <= 65535;
     }
 
     public record Schema(@DefaultValue("true") boolean apply) {

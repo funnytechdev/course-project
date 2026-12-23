@@ -1,4 +1,4 @@
-# Lesson 04: PostgreSQL, Java backend, React/VKUI frontend and frozen score service. Read-only root
+# Lesson 05: PostgreSQL, Java backend, React/VKUI frontend and frozen score service. Read-only root
 # filesystem, all capabilities dropped (db gets back only what its entrypoint needs),
 # no privilege escalation, writable /tmp only as tmpfs. Ports bind to 127.0.0.1 only.
 services:
@@ -30,7 +30,9 @@ services:
       retries: 20
 
   ds:
-    image: edu-ds-score:1.0.0
+    image: ${DS_IMAGE:-edu-ds-score:1.0.0}
+    cpus: 1.0
+    mem_limit: 512m
     pull_policy: never
     read_only: true
     cap_drop: [ALL]
@@ -49,7 +51,11 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
       POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
-      DS_BASE_URL: http://ds:8090
+      DB_HOST: ${DB_HOST:-db}
+      DB_PORT: ${DB_PORT:-5432}
+      DS_BASE_URL: ${DS_BASE_URL-http://ds:8090}
+      DS_TIMEOUT: ${DS_TIMEOUT-3s}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
       # Session lifetime (ISO-8601 duration). Shorten only to try token_expired by hand.
       SESSION_TTL: ${SESSION_TTL:-PT1H}
       # Upload limit: the same .env value goes to the frontend below (one source).
