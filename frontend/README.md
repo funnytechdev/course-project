@@ -39,7 +39,7 @@ tests/                    проверки API, состояния экрано�
 | Переменная | По умолчанию | Что делает |
 |---|---|---|
 | `VITE_API_MODE` | `http` в compose, `mock` без настроек | `http` — настоящий backend, `mock` — подмена в браузере |
-| `VITE_API_BASE_URL` | пусто | пусто — тот же адрес, что у страницы (через прокси Vite); другой адрес потребует CORS на сервере, его нет |
+| `VITE_API_BASE_URL` | пусто | пусто — тот же адрес через прокси Vite. Для другого origin задайте `CORS_ORIGINS` на backend, см. [запуск](../README.md) |
 | `API_PROXY_TARGET` | `http://backend:8080` | куда прокси Vite отправляет `/api` и `/health`; в браузер не попадает |
 | `RESUME_MAX_BYTES` → `VITE_RESUME_MAX_BYTES` | `131072` | предел файла; то же значение получает backend |
 | `RESUME_FORMATS` → `VITE_RESUME_FORMATS` | `.txt` | допустимые расширения (сервер принимает только UTF-8 текст) |

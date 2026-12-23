@@ -2,7 +2,8 @@
 
 ## 1. Что здесь есть и чего нет
 
-После занятия 4 приложение использует четыре сервиса Docker Compose.
+После занятия 5 приложение использует четыре сервиса Docker Compose.
+См. [отчёт о сквозной проверке](docs/lesson-05-report.md) и [границы MVP](product/mvp-brief.md).
 
 | Сервис | Что это | Адрес |
 |---|---|---|
@@ -68,6 +69,9 @@ cp .env.example .env
 | `VITE_API_MODE` | `http` — настоящий backend, `mock` — подмена в браузере |
 | `VITE_API_BASE_URL` | пусто — тот же адрес, что у страницы |
 | `API_PROXY_TARGET` | куда прокси Vite отправляет `/api` и `/health` (`http://backend:8080`) |
+| `DB_HOST`, `DB_PORT` | адрес PostgreSQL для backend в сети Compose, по умолчанию `db:5432`. `POSTGRES_PORT` относится только к хосту |
+| `DS_BASE_URL`, `DS_IMAGE`, `DS_TIMEOUT` | адрес без пути `http://ds:8090`, локальный образ `edu-ds-score:1.0.0`, лимит одной попытки `3s` |
+| `CORS_ORIGINS` | список точных origin через запятую, без пути и звёздочек. По умолчанию пуст |
 | `SESSION_TTL` (необязательно) | срок сеанса, по умолчанию `PT1H`; укорачивайте только чтобы вручную посмотреть «сессия истекла» |
 
 Если `.env` создан на занятии 2, допишите в него новые строки из `.env.example`
@@ -78,6 +82,7 @@ cp .env.example .env
 
 ```bash
 unset POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD POSTGRES_PORT SESSION_TTL \
+  DB_HOST DB_PORT DS_BASE_URL DS_IMAGE DS_TIMEOUT CORS_ORIGINS \
   RESUME_MAX_BYTES RESUME_FORMATS VITE_API_MODE VITE_API_BASE_URL API_PROXY_TARGET
 ```
 
@@ -107,9 +112,11 @@ MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W 2>/dev/null || pwd)":/repo:ro -w
 ```bash
 expected=sha256:c11a7d648fe7ef800620dd83dcb12a18811d3d319f8256d085e4d292c863848a
 test "$(docker image inspect --format '{{.Id}}' edu-ds-score:1.0.0)" = "$expected" &&
-docker compose --env-file .env build &&
-docker compose --env-file .env up -d --wait --wait-timeout 180 &&
-docker compose --env-file .env ps
+docker compose --env-file .env config --quiet &&
+docker compose --env-file .env up -d --build --wait --wait-timeout 180 db ds backend frontend &&
+docker compose --env-file .env ps &&
+docker compose --env-file .env exec -T backend probe &&
+docker compose --env-file .env exec -T backend probe -ds
 ```
 
 `build` собирает бэкенд и **прогоняет все его тесты** (MockMvc и встроенный Tomcat
@@ -119,11 +126,34 @@ docker compose --env-file .env ps
 в состоянии `(healthy)`: `db` — `pg_isready`, `backend` — `/usr/local/bin/probe`
 (`GET /health`), `ds` — ответ модели на `/health`, `frontend` — ответ dev-сервера на `/`.
 
-Для проверки миграции, нуля, тайм-аута, остановки DS и повтора запустите отдельный тестовый стек с управляемыми ответами. Скрипт создаёт временный проект со своим томом и освобождает его по завершении.
+`probe` проверяет API и БД. `probe -ds` отдельно отправляет контрольную пару из
+[score-controls.json](testdata/score-controls.json) и ожидает `probe=ok operation=score expected=100`.
+Без поставки модели доступны вход, история и детали. Для этого запустите
+`docker compose --env-file .env up -d --build --wait db backend frontend` и выполните seed из раздела 6.
+
+Для прямого доступа к API задайте в `.env` значения `VITE_API_BASE_URL=http://127.0.0.1:8080`
+и `CORS_ORIGINS=http://127.0.0.1:5173`, пересоздайте backend и frontend через `up -d --wait backend frontend`
+и откройте http://127.0.0.1:5173/. Используйте одно имя хоста для cookie SameSite=Lax.
+Для возврата к прокси очистите оба значения и повторите запуск.
+
+### Изолированная приёмка
+
+Скрипты создают собственные проекты с пустыми томами, выполняют seed и удаляют тестовые ресурсы.
+Для Chromium нужен доступ к реестру Microsoft и PyPI при первой сборке. Команды запускаются из корня.
 
 ```bash
 bash checks/lesson-04/check.sh
+bash checks/lesson-05/check.sh fixture
+# Только с проверенным образом курса
+bash checks/lesson-05/check.sh course
+MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W 2>/dev/null || pwd):/repo:ro" -w /repo \
+  python:3.15.2-slim-trixie python -I checks/lesson-05/mvp_brief_check.py
 ```
+
+`fixture` использует управляемые ответы Python. `course` сверяет ID и завершается с кодом 2
+при отсутствии поставки. Для остановки и восстановления DS вручную добавьте `--manual`
+после выбранного режима и выполните напечатанные команды во втором Git Bash из того же каталога.
+Сценарий оставляет форму открытой и нажимает «Повторить» после восстановления.
 
 Проверки фронтенда (backend и база для них не нужны):
 

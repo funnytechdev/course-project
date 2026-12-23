@@ -25,8 +25,10 @@ Java 25, Spring Boot 4.1.3 (webmvc + jdbc/`JdbcClient`), `spring-security-crypto
 ```
 
 `code` и `message` — как в эталоне (новые коды перечислены в контракте), `field` и
-`request_id` — добавленные поля. Во всех ответах есть `X-Request-ID` (то же значение,
-что `request_id`; безопасное значение клиента повторяется) и `Cache-Control: no-store`.
+`request_id` — добавленные поля. Значение `request_id` совпадает с `X-Correlation-Id` и
+`X-Request-ID`. Приоритет у первого валидного заголовка в этом порядке, затем у нового UUID.
+Ответы содержат `Cache-Control: no-store`. При `502 dependency_failed` заголовок
+`X-Score-Failure` уточняет причину для экрана. См. [диагностику](../docs/lesson-05-report.md).
 
 ## Как устроено
 
@@ -46,7 +48,7 @@ src/main/java/edu/cvmatch/
 src/main/resources/
   application.properties   пределы и настройки (комментарии внутри)
   db/schema.sql            идемпотентная схема: users, analyses, sessions
-probe/                     /usr/local/bin/probe — проверка /health для healthcheck
+probe/                     /usr/local/bin/probe — проверка /health, с -ds — контроль POST /score
 ```
 
 - **Вход.** BCrypt (cost 10). Для несуществующего e-mail BCrypt сверяется с фиктивным
@@ -76,7 +78,7 @@ probe/                     /usr/local/bin/probe — проверка /health д�
 Через переменные окружения (их передаёт `compose.yaml`):
 `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` (обязательны), `DB_HOST`/`DB_PORT`
 (по умолчанию `db:5432`), `SESSION_TTL` (ISO-8601, по умолчанию `PT1H`),
-`DS_BASE_URL` (в Compose `http://ds:8090`), `SEED_PASSWORD` (только для `seed`),
+`DS_BASE_URL` (в Compose `http://ds:8090`), `DS_TIMEOUT` (3s), `CORS_ORIGINS`, `SEED_PASSWORD` (только для `seed`),
 `RESUME_MAX_BYTES` (предел файла резюме в байтах; тот же из `.env` получает фронтенд,
 совпадение с контрактом проверяет `checks/lesson-03/config_check.py`).
 Остальные пределы — свойства `cvmatch.*` в `application.properties`.
